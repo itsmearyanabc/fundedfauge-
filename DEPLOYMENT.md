@@ -21,3 +21,13 @@ node test-api.mjs
 node build.mjs
 
 Sales APIs are not connected. Promo auto-application depends on a supported partner-provided URL; storing a code alone cannot apply it to an external checkout.
+
+## Current authentication (December 6 update)
+
+The backend no longer trusts Sites identity headers. It uses HTTPS HTTP Basic authentication, checked server-side, for /admin and all management writes. Set ADMIN_USER and a unique random ADMIN_PASSWORD (minimum 24 ASCII characters) as Cloudflare Worker secrets. Without both secrets, access fails closed. Never place credentials in source or frontend code. The browser will present its native credentials dialog; close the browser/private session to clear cached Basic credentials. Cloudflare Access remains the preferred future option for multi-user access and MFA.
+
+The D1 binding must be DB and the catalog migration must be applied. Pop-up settings and consented signup records use the existing catalog table. Add Cloudflare rate limiting/Turnstile before a public lead-generation campaign. Leads are accessible only through authenticated /api/leads. Pop-ups default to disabled until the admin supplies content and enables them.
+
+Pop-up frequency is once per browser storage profile, not a verified unique person. It requires six seconds plus 25% scroll (minimum 180px). Community links must be HTTPS. Signup has name/email validation and explicit consent. Data export and unsubscribe handling should be established before marketing broadcasts.
+
+Payout sample table: dated December 5, 2026 snapshot from https://payoutjunction.com/30d. It measures tracked on-chain payouts only. It is not live or account-sales data. No public Payout Junction API was verified. A production integration needs permission/licensed access or independently verified firm payout wallets and a blockchain indexer; real account sales need partner APIs or affiliate transaction exports.
