@@ -85,3 +85,39 @@ body .benefit-belt{display:block;overflow:hidden;padding:24px 0;margin:0;backgro
 @keyframes benefitTravel{to{transform:translateX(-50%)}}@keyframes clarityDrift{0%,100%{transform:translateY(0) rotate(1deg)}50%{transform:translateY(-9px) rotate(-1deg)}}@keyframes clarityPulse{0%{transform:scale(.9);opacity:.65}100%{transform:scale(1.4);opacity:0}}
 @media(max-width:760px){body header .logo{width:165px}.belt-group{gap:32px;padding-right:32px}.belt-group>span{font-size:12px}body .benefit-belt{padding:18px 0}.hero .floating-bottom{max-width:95%}}
 @media(prefers-reduced-motion:reduce){body .hero .floating-bottom,.floating-bottom .check-circle:after,.benefit-belt .belt-track{animation:none}.benefit-belt{overflow-x:auto;mask-image:none}.belt-group+ .belt-group{display:none}}
+
+header {
+ width: min(1400px, calc(100% - 32px));
+ border: 1px solid #a58dc62b;
+ border-top: 0;
+ border-radius: 0 0 26px 26px;
+ background: linear-gradient(110deg, #0c1711f2, #11121bf2);
+ box-shadow: 0 12px 36px #0004, inset 0 -1px #caadff10;
+}
+.promo-panel {
+ margin: 20px 0;
+ padding: 18px;
+ background: #b286ff12;
+ border: 1px solid #c29aff3b;
+ border-radius: 18px;
+}
+.promo-panel strong { color: #eddcff; }
+.promo-copy-row { display: flex; gap: 10px; margin-top: 10px; }
+.promo-copy-row input {
+ flex: 1;
+ width: 0;
+ min-height: 44px;
+ padding: 8px 12px;
+ color: #eddcff;
+ background: #11101a;
+ border: 1px solid #c29aff50;
+ border-radius: 10px;
+ font: 700 16px monospace;
+ letter-spacing: .12em;
+}
+.promo-copy-row button { flex-shrink: 0; }
+.promo-panel .promo-status { margin-top: 8px; font-size: 13px; }
+@media (max-width: 760px) {
+ header { width: calc(100% - 16px); border-radius: 0 0 20px 20px; padding-inline: 12px; }
+ header nav.open { top: calc(100% + 6px); border: 1px solid #a58dc62b; border-radius: 18px; }
+}
