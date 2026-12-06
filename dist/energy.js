@@ -16,7 +16,7 @@
    light+=.0016*bend/(d+.004);halo+=.009/(d+.08);
   }
   float mask=smoothstep(-.95,.45,p.x);
-  vec3 color=vec3(.18,1.,.46)*light*.46+vec3(.025,.22,.09)*halo;
+  vec3 color=vec3(.72,.35,1.)*light*.54+vec3(.10,.025,.18)*halo;
   color*=mask;float fade=smoothstep(0.,.2,uv.x)*smoothstep(1.,.75,uv.y);
   gl_FragColor=vec4(color*fade,.9);
  }`;
