@@ -1,0 +1,27 @@
+/* White brand header, green hero atmosphere, purple waves, black rankings. */
+header{background:#fffffff5}header nav a{color:#26371f}.logo img{filter:none;mix-blend-mode:multiply}
+.hero{background:radial-gradient(ellipse at 85% 50%,#123723,#06120c 65%)}
+.hero .energy-scene{background:radial-gradient(ellipse at 80% 50%,#14553344,transparent 65%)}
+.rankings .firm-mark:before,.rankings .firm-mark:after,.hero .mini-brand:before,.hero .mini-brand:after{content:none!important}
+.rankings .firm-mark,.hero .mini-brand{flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#111915;border:1px solid #8bbaa73d;box-shadow:none}
+.rankings .firm-mark img,.hero .mini-brand img{position:static;width:30px;height:30px;object-fit:contain;border-radius:0;filter:none}
+.rankings .mark-instant{background:#fff}.rankings .mark-instant img{width:40px;height:36px}
+.hero .mini-brand img{width:24px;height:30px}.hero .mini-brand{background:#111915}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a58aff;outline-offset:4px}
+.tabs button,.subtle-button,.mobile-menu,.modal-close{min-height:44px}
+.button:active,.tabs button:active,.mobile-cta button:active{transform:scale(.97)}
+.trust-grid article:hover{background:#fff;box-shadow:0 18px 45px #29431b18}
+@media(hover:hover) and (pointer:fine){.firm-row .button:hover{transform:translateY(-2px)}.trust-grid article{transition:transform .25s,box-shadow .25s}}
+@media(hover:none){.firm-row:hover{transform:none!important}.hero-art:hover .feature-card{transform:rotate(-3deg)}.firm-row:hover .firm-mark{transform:none}.button:hover{transform:none}.firm-row:active{background:#1a2b20}}
+@media(max-width:760px){
+ header{gap:12px;padding:12px 20px}header .logo{width:165px}header .mobile-menu{min-width:44px;color:#26371f;border-radius:8px}
+ header nav.open{background:#fff;box-shadow:0 22px 35px #0002;border-bottom:1px solid #dfe8d9}header nav a{min-height:48px;display:flex;align-items:center}
+ .hero{overflow:hidden}.hero h1{font-size:clamp(39px,11vw,49px)}.hero-actions{gap:18px;flex-wrap:wrap}.hero-actions .button{min-height:52px}.hero-actions .text-link{min-height:44px}
+ .hero-notes{flex-wrap:wrap;gap:10px 16px}.hero-art{min-width:0}.hero .floating-tag{max-width:85%;font-size:10px}
+ .rankings .tabs{width:100%;display:flex}.rankings .tabs button{min-height:48px;flex:1;padding:12px 7px;font-size:12px;white-space:nowrap}
+ .rankings .firm-row .button{min-height:48px;width:100%;font-size:14px}.rankings .firm-row{border-radius:14px}.rankings .firm-identity{min-width:0}.rankings .firm-identity strong{overflow-wrap:anywhere}
+ .filters{gap:10px}.filters select{min-height:48px}.search{min-height:48px}.search input{font-size:16px}.signup-form input:not([type=checkbox]),.editor input,.editor select{min-height:48px;font-size:16px}
+ dialog{max-height:85dvh;overflow:auto;overscroll-behavior:contain;border-radius:18px}.modal-close{width:44px;height:44px}.modal-actions{flex-wrap:wrap}.modal-actions .button{width:100%}
+ .mobile-cta{box-shadow:0 -8px 30px #00000012}.mobile-cta a,.mobile-cta button{min-height:48px;display:flex;align-items:center;justify-content:center}.mobile-cta button{padding:12px 20px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
