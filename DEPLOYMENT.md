@@ -30,6 +30,10 @@ Payout table is a dated December 5, 2026 snapshot from https://payoutjunction.co
 Sales APIs can be integrated later through partner-approved APIs or affiliate transaction exports. Auto-applying a promo requires a partner-supported package/checkout URL; a stored code alone cannot force a discount on another website.
 ## Payout feed
 
+Without a custom provider, the Worker indexes Propr's finalized Ethereum Payout Distributor events from block 25043281. Only reason 1 and canonical Ethereum USDC qualify. The bootstrap file contains contract-history totals and recent per-event timestamps and amounts. The scheduled Worker advances from the last finalized block every 15 minutes and keeps the previous snapshot on failure.
+
+Internal references: Propr's transparency dashboard, [verified proxy deployment](https://sourcify.dev/server/v2/contract/1/0x6e810d5c33a4355ce1b4107f5722787bfd7acf24?fields=deployment,proxyResolution) and [verified event ABI](https://sourcify.dev/server/v2/contract/1/0x838422BAF6D5975960EbC4A4F32ed98A68feDf7c?fields=abi). The public table reports coverage and freshness without linking to an upstream website. Coverage excludes payouts outside the tracked contract and token.
+
 Set `PAYOUT_FEED_URL` as a Worker runtime secret pointing to an HTTPS endpoint that you are authorized to display without a public source link. If the endpoint needs bearer authentication, set `PAYOUT_FEED_TOKEN` as a runtime secret. A provider adapter can normalize its response to this format:
 
 ```json

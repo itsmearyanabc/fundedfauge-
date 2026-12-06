@@ -10,7 +10,7 @@ const payoutSnapshot = {
  ]
 };
 const payoutFilters = {period:'30d', market:'all', coverage:'all'};
-const payoutUsd = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:0});
+const payoutUsd = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', minimumFractionDigits:0, maximumFractionDigits:2});
 const payoutCount = new Intl.NumberFormat('en-US');
 const payoutDate = new Intl.DateTimeFormat('en-GB', {dateStyle:'medium', timeStyle:'short', timeZone:'UTC'});
 const payoutLogos = {'tradeify':'tradeify.svg','tradeify-futures':'tradeify.svg','fundednext':'fundednext.png',
@@ -50,6 +50,7 @@ function renderPayouts(container, query, focusKey) {
    ${buttons('coverage','Firm coverage',[['all','All tracked firms'],['on-chain','On-chain programs']])}
   </div>
   <p class="preview-note">${asOf}</p>
+  ${payoutFeed?.coverage ? `<p class="fine payout-coverage">${escapeHTML(payoutFeed.coverage)}. All time starts at the tracked contract’s deployment.</p>` : ''}
   <div data-payout-results></div>`;
  const results = container.querySelector('[data-payout-results]');
  if (!rows.length) {
@@ -67,7 +68,7 @@ function renderPayouts(container, query, focusKey) {
     <td>${money(row.total / row.count)}</td><td>${row.latest ? `<strong>${money(row.latest.amount)}</strong><br><time datetime="${row.latest.at}">${payoutDate.format(new Date(row.latest.at))} UTC</time>` : '—'}</td>
    </tr>`;
    }).join('')}</tbody></table></div>
-   <p class="fine">Figures cover tracked on-chain payments. Averages are rounded.${payoutFeed ? '' : ' Largest and latest are unavailable in the dated snapshot.'}</p>`;
+   <p class="fine">Figures cover tracked on-chain payments.${payoutFeed?.coverage ? ' USDC amounts are shown at face value.' : ''}${payoutFeed ? '' : ' Largest and latest are unavailable in the dated snapshot.'}</p>`;
  }
  container.querySelectorAll('[data-payout-filter]').forEach(control => control.addEventListener('click', () => {
   const {payoutFilter, value} = control.dataset;
