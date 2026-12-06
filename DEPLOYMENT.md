@@ -28,3 +28,20 @@ The emerald background is decorative WebGL caustics, not financial or sales data
 Payout table is a dated December 5, 2026 snapshot from https://payoutjunction.com/30d. It measures tracked on-chain payouts only, not total payouts or account sales. There is no live feed or verified public API. The visible outbound source button was removed; the source/date and coverage labels remain.
 
 Sales APIs can be integrated later through partner-approved APIs or affiliate transaction exports. Auto-applying a promo requires a partner-supported package/checkout URL; a stored code alone cannot force a discount on another website.
+## Payout feed
+
+Set `PAYOUT_FEED_URL` as a Worker runtime secret pointing to an HTTPS endpoint that you are authorized to display without a public source link. If the endpoint needs bearer authentication, set `PAYOUT_FEED_TOKEN` as a runtime secret. A provider adapter can normalize its response to this format:
+
+```json
+{
+  "asOf": "2026-12-06T10:00:00Z",
+  "windows": {
+    "24h": [],
+    "7d": [],
+    "30d": [],
+    "all": []
+  }
+}
+```
+
+Each row contains `id`, `name`, `markets` (futures, forex, crypto), `onChainProgram`, `total` (USD), `count`, `largest` (USD), and `latest` with ISO timestamp `at` and USD `amount`. An empty window means the provider actually observed no rows. Supply only confirmed payouts covered by the provider and calculate each window against `asOf`. The Worker refreshes every 15 minutes, retains the last valid response on failure, and exposes normalized data only through `/api/payouts`. The Worker validates the shape and time bounds. The authorized provider or independent indexer is responsible for verifying the underlying transactions and firm attribution.

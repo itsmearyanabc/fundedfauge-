@@ -96,7 +96,15 @@ async function signIn(req, env, origin) {
 }
 const login=()=>json({error:'Administrator sign-in required'},401);
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-export default {async fetch(req,env){const u=new URL(req.url);try{
+export default {
+async scheduled(_event, env) {
+ await refreshPayoutFeed(env);
+},
+async fetch(req,env){const u=new URL(req.url);try{
+if (u.pathname === '/api/payouts') {
+ if (req.method !== 'GET') return json({error:'Method not allowed'},405);
+ return json({snapshot:await readPayoutFeed(env)});
+}
 if (u.pathname === '/admin/login') {
  if (req.method === 'POST') return await signIn(req, env, u.origin);
  return new Response(null, {status: 303, headers:{Location:'/admin','Cache-Control':'no-store'}});

@@ -117,9 +117,12 @@ header {
 }
 .promo-copy-row button { flex-shrink: 0; }
 .promo-panel .promo-status { margin-top: 8px; font-size: 13px; }
-.payout-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
-.payout-filters label { display: grid; gap: 6px; flex: 1 1 150px; color: #c7dccf; font-size: 13px; }
-.payout-filters select { min-height: 44px; padding: 8px 12px; }
+.payout-filters { display: flex; flex-wrap: wrap; gap: 14px 28px; margin-top: 18px; }
+.payout-filter-group { min-width: 0; padding: 0; margin: 0; border: 0; }
+.payout-filter-group legend { color: #c7dccf; font-size: 13px; margin-bottom: 8px; padding: 0; }
+.payout-filter-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.payout-filter-options button { min-height: 44px; border: 1px solid #a988dd45; padding: 8px 13px; border-radius: 12px; background: #14121b; color: #eee3f9; font-size: 13px; }
+.payout-filter-options button[aria-pressed="true"] { background: #ceacff; color: #231237; border-color: #e8cfff; }
 .rankings .payout-table table { min-width: 760px; }
 .payout-table tbody th { color: #e4f2e8; font-size: inherit; text-transform: none; letter-spacing: normal; }
 

@@ -1,5 +1,13 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';
 const source=fs.readFileSync('worker/api.js','utf8');const {default:app}=await import('data:text/javascript;base64,'+Buffer.from('const assets={"/admin/index.html":{data:"RWRpdG9yaWFsIGRlc2s="}};'+source).toString('base64'));
+const payoutSource=fs.readFileSync('worker/payout-feed.js','utf8');
+const {normalizePayoutFeed}=await import('data:text/javascript;base64,'+Buffer.from(payoutSource+'\nexport {normalizePayoutFeed};').toString('base64'));
+const now = Date.parse('2026-12-06T10:00:00Z');
+const payout = {id:'example',name:'Example',markets:['crypto'],onChainProgram:true,total:150,count:2,largest:90,latest:{at:'2026-12-06T09:00:00Z',amount:60}};
+const feed = {asOf:new Date(now).toISOString(),windows:{'24h':[payout],'7d':[payout],'30d':[payout],all:[payout]}};
+assert.deepEqual(normalizePayoutFeed(feed,now).windows['24h'][0].latest,{at:'2026-12-06T09:00:00.000Z',amount:60});
+assert.throws(()=>normalizePayoutFeed({...feed,windows:{...feed.windows,'7d':null}},now),/Invalid payout window/);
+assert.throws(()=>normalizePayoutFeed({...feed,windows:{...feed.windows,'24h':[{...payout,latest:{...payout.latest,at:'2026-12-04T09:00:00Z'}}]}},now),/Invalid payout row/);
 const origin = 'https://test.example';
 const credentials = {ADMIN_USER:'admin', ADMIN_PASSWORD:'a'.repeat(32)};
 const sessions = new Map();

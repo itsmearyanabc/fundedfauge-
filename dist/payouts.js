@@ -12,43 +12,68 @@ const payoutSnapshot = {
 const payoutFilters = {period:'30d', market:'all', coverage:'all'};
 const payoutUsd = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:0});
 const payoutCount = new Intl.NumberFormat('en-US');
+const payoutDate = new Intl.DateTimeFormat('en-GB', {dateStyle:'medium', timeStyle:'short', timeZone:'UTC'});
+const payoutLogos = {'tradeify':'tradeify.svg','tradeify-futures':'tradeify.svg','fundednext':'fundednext.png',
+ 'myfundedfutures':'mff.svg','breakout':'breakout.png','alpha-funded':'alpha.svg','funded-trader-markets':'ftm.svg'};
+let payoutFeed = null;
+let payoutFeedPending = true;
+fetch('/api/payouts').then(response => {
+ if (!response.ok) throw new Error('Payout feed unavailable');
+ return response.json();
+}).then(data => { payoutFeed = data.snapshot; }).catch(() => {}).finally(() => {
+ payoutFeedPending = false;
+ if (document.querySelector('[data-sort="payouts"]')?.classList.contains('active')) {
+  const query = document.querySelector('#search').value.trim().toLowerCase();
+  renderPayouts(document.querySelector('#firm-list'), query, document.activeElement?.dataset.payoutFilter);
+ }
+});
 
-function renderPayouts(container, query) {
+function renderPayouts(container, query, focusKey) {
  const {period, market, coverage} = payoutFilters;
- const supported = period === '30d' && coverage === 'all';
- const rows = supported ? payoutSnapshot.rows.filter(row =>
+ const feedRows = payoutFeed?.windows[period];
+ const supported = Boolean(feedRows) || (period === '30d' && coverage === 'all');
+ const rows = (feedRows || (supported ? payoutSnapshot.rows : [])).filter(row =>
+  (coverage === 'all' || row.onChainProgram) &&
   (market === 'all' || row.markets.includes(market)) && row.name.toLowerCase().includes(query)
- ) : [];
- const select = (key, label, options) => `<label>${label}<select data-payout-filter="${key}">${options.map(
-  ([value, text]) => `<option value="${value}"${value === payoutFilters[key] ? ' selected' : ''}>${text}</option>`
- ).join('')}</select></label>`;
+ );
+ const buttons = (key, label, options) => `<fieldset class="payout-filter-group"><legend>${label}</legend><div class="payout-filter-options">${options.map(
+  ([value, text]) => `<button type="button" data-payout-filter="${key}" data-value="${value}" aria-pressed="${value === payoutFilters[key]}">${text}</button>`
+ ).join('')}</div></fieldset>`;
  const money = value => value == null ? '—' : payoutUsd.format(value);
+ const asOf = payoutFeed
+  ? `Feed snapshot · ${payoutDate.format(new Date(payoutFeed.asOf))} UTC${Date.now() - Date.parse(payoutFeed.asOf) > 3600000 ? ' · Delayed' : ''}`
+  : `Selected firms · 30-day snapshot as of ${payoutSnapshot.asOf}`;
  container.innerHTML = `
   <div class="payout-filters">
-   ${select('period','Period',[['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days'],['all','All time']])}
-   ${select('market','Market',[['all','All markets'],['futures','Futures'],['forex','Forex'],['crypto','Crypto / Perps']])}
-   ${select('coverage','Firm coverage',[['all','All firms in snapshot'],['on-chain','On-chain programs']])}
+   ${buttons('period','Period',[['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days'],['all','All time']])}
+   ${buttons('market','Market',[['all','All markets'],['futures','Futures'],['forex','Forex'],['crypto','Crypto / Perps']])}
+   ${buttons('coverage','Firm coverage',[['all','All tracked firms'],['on-chain','On-chain programs']])}
   </div>
-  <p class="preview-note">Selected firms · 30-day snapshot as of ${payoutSnapshot.asOf}</p>
+  <p class="preview-note">${asOf}</p>
   <div data-payout-results></div>`;
  const results = container.querySelector('[data-payout-results]');
  if (!rows.length) {
-  const message = supported ? 'Try another firm name or market.' : 'Choose Last 30 days and All firms in snapshot to view the available figures.';
-  results.innerHTML = `<div class="empty-state"><h3>${supported ? 'No matching firms' : 'No snapshot for these filters'}</h3><p>${message}</p></div>`;
+  const message = supported ? 'Try another firm name, market, or coverage option.' : 'The available snapshot covers the last 30 days and all tracked firms.';
+  const title = payoutFeedPending ? 'Checking payout data…' : supported ? 'No matching firms' : 'No payout data for these filters';
+  results.innerHTML = `<div class="empty-state"><h3>${title}</h3><p>${message}</p></div>`;
  } else {
   results.innerHTML = `<div class="payout-table" role="region" aria-label="Payout ranking table" tabindex="0"><table>
    <thead><tr><th scope="col">Firm</th><th scope="col">Verified on-chain payouts</th><th scope="col">Verified payout count</th><th scope="col">Largest</th><th scope="col">Average</th><th scope="col">Latest payout</th></tr></thead>
-   <tbody>${rows.map(row => `<tr>
-    <th scope="row"><div class="payout-firm"><img src="/assets/${row.logo}" alt="" width="84" height="32" loading="lazy"><span>${row.name}</span></div></th>
+   <tbody>${rows.map(row => {
+    const logo = row.logo || Object.hasOwn(payoutLogos,row.id) && payoutLogos[row.id];
+    return `<tr>
+    <th scope="row"><div class="payout-firm">${logo ? `<img src="/assets/${logo}" alt="" width="84" height="32" loading="lazy">` : ''}<span>${escapeHTML(row.name)}</span></div></th>
     <td>${money(row.total)}</td><td>${payoutCount.format(row.count)}</td><td>${money(row.largest)}</td>
-    <td>${money(row.total / row.count)}</td><td>${row.latest ?? '—'}</td>
-   </tr>`).join('')}</tbody></table></div>
-   <p class="fine">Figures cover tracked on-chain payments. Averages are rounded. A dash marks a field unavailable in this snapshot.</p>`;
+    <td>${money(row.total / row.count)}</td><td>${row.latest ? `<strong>${money(row.latest.amount)}</strong><br><time datetime="${row.latest.at}">${payoutDate.format(new Date(row.latest.at))} UTC</time>` : '—'}</td>
+   </tr>`;
+   }).join('')}</tbody></table></div>
+   <p class="fine">Figures cover tracked on-chain payments. Averages are rounded.${payoutFeed ? '' : ' Largest and latest are unavailable in the dated snapshot.'}</p>`;
  }
- container.querySelectorAll('[data-payout-filter]').forEach(control => control.addEventListener('change', () => {
-  const key = control.dataset.payoutFilter;
-  payoutFilters[key] = control.value;
-  renderPayouts(container, query);
-  container.querySelector(`[data-payout-filter="${key}"]`).focus({preventScroll:true});
+ container.querySelectorAll('[data-payout-filter]').forEach(control => control.addEventListener('click', () => {
+  const {payoutFilter, value} = control.dataset;
+  if (payoutFilters[payoutFilter] === value) return;
+  payoutFilters[payoutFilter] = value;
+  renderPayouts(container, query, payoutFilter);
  }));
+ if (focusKey) container.querySelector(`[data-payout-filter="${focusKey}"][aria-pressed="true"]`)?.focus({preventScroll:true});
 }
