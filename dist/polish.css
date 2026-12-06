@@ -73,3 +73,15 @@ body .faq .questions details p{padding:0 0 22px;margin:0;line-height:1.8;color:#
 @media(hover:hover){body .faq .questions details:hover{border-color:#c39aff55;box-shadow:0 8px 28px #ad77ff0d}}
 @media(max-width:760px){body .faq .questions details{border-radius:20px;padding:0 18px}body .faq .questions summary{font-size:14px;min-height:68px;gap:12px}.card-market-art svg{height:75px}}
 @media(prefers-reduced-motion:reduce){.market-candle{animation:none}}
+
+/* Brand refresh, familiar market colors, and a continuous benefit belt. */
+body .logo{width:190px;height:44px;overflow:visible}body .logo img{position:static;width:190px;height:44px;max-width:100%;object-fit:contain;object-position:left;filter:none;mix-blend-mode:normal}
+body .market-candle path{stroke:#41d99b}body .market-candle rect{fill:#41d99b}body .market-candle:nth-child(3n) path{stroke:#ef727b}body .market-candle:nth-child(3n) rect{fill:#ef727b}body .market-candle:nth-last-child(-n+3){filter:drop-shadow(0 0 3px #43d99b33)}
+body .hero .floating-bottom{animation:clarityDrift 6s ease-in-out infinite;transition:box-shadow .3s,border-color .3s;background:#102019e8;border-color:#a581e84d;box-shadow:0 16px 40px #0004}
+.floating-bottom .check-circle{position:relative}.floating-bottom .check-circle:after{content:'';position:absolute;inset:-4px;border:1px solid #b595f54d;border-radius:50%;animation:clarityPulse 3s ease-out infinite}
+.floating-bottom .tiny-star{color:#c4a2ff;animation:starTurn 14s linear infinite}.floating-bottom:hover{border-color:#c49bff!important;box-shadow:0 12px 35px #ad71ff22!important}
+body .benefit-belt{display:block;overflow:hidden;padding:24px 0;margin:0;background:linear-gradient(90deg,#0d1c14cc,#25193277,#0d1c14cc);border-block:1px solid #b598ed18;mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.benefit-belt .belt-track{display:flex;width:max-content;gap:0;animation:benefitTravel 38s linear infinite}.belt-group{display:flex;flex-shrink:0;align-items:center;gap:56px;padding-right:56px}.belt-group>span{display:flex;align-items:center;gap:14px;font-size:14px;white-space:nowrap;color:#cbded1}.belt-group i{font-style:normal;font-size:23px;color:#c49cff}.benefit-belt:hover .belt-track{animation-play-state:paused}
+@keyframes benefitTravel{to{transform:translateX(-50%)}}@keyframes clarityDrift{0%,100%{transform:translateY(0) rotate(1deg)}50%{transform:translateY(-9px) rotate(-1deg)}}@keyframes clarityPulse{0%{transform:scale(.9);opacity:.65}100%{transform:scale(1.4);opacity:0}}
+@media(max-width:760px){body header .logo{width:165px}.belt-group{gap:32px;padding-right:32px}.belt-group>span{font-size:12px}body .benefit-belt{padding:18px 0}.hero .floating-bottom{max-width:95%}}
+@media(prefers-reduced-motion:reduce){body .hero .floating-bottom,.floating-bottom .check-circle:after,.benefit-belt .belt-track{animation:none}.benefit-belt{overflow-x:auto;mask-image:none}.belt-group+ .belt-group{display:none}}

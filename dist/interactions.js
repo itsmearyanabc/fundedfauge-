@@ -1,5 +1,13 @@
 (()=>{
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const belt=document.querySelector('.principles');
+ if(belt){
+  const items=['Rules in plain language','Offers in one place','Recommendations explained','Know how we rank','Choose with clarity'];
+  belt.classList.add('benefit-belt');belt.setAttribute('aria-label',items.join('. '));
+  const track=document.createElement('div');track.className='belt-track';track.setAttribute('aria-hidden','true');
+  for(let n=0;n<2;n++){const group=document.createElement('div');group.className='belt-group';items.forEach((text,i)=>{const item=document.createElement('span');item.innerHTML='<i>'+['✧','◇','◎','↗','✳'][i]+'</i>';item.append(document.createTextNode(text));group.append(item)});track.append(group)}
+  belt.replaceChildren(track);
+ }
  const card=document.querySelector('.feature-card');
  if(card){
   const panel=card.querySelector('.momentum-panel');

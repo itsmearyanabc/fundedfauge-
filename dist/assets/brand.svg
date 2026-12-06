@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="64" viewBox="0 0 300 64" fill="none">
+ <title>FundedFauj</title>
+ <defs><linearGradient id="brand" x1="3" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse"><stop stop-color="#e3ceff"/><stop offset="1" stop-color="#a173f4"/></linearGradient></defs>
+ <rect x="2" y="7" width="49" height="49" rx="15" fill="#a479ed" fill-opacity=".10" stroke="#b992ff" stroke-opacity=".35"/>
+ <path d="M17 43V24a4 4 0 0 1 4-4h17M18 31h16" stroke="url(#brand)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="m28 43 10-10m-7 0h7v7" stroke="#8df5b8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+ <text x="65" y="42" fill="#f0f6f2" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" letter-spacing="-1">Funded<tspan fill="#c5a1ff">Fauj</tspan></text>
+</svg>
