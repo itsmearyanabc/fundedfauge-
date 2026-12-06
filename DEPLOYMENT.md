@@ -34,6 +34,8 @@ Without a custom provider, the Worker indexes Propr's finalized Ethereum Payout 
 
 Internal references: Propr's transparency dashboard, [verified proxy deployment](https://sourcify.dev/server/v2/contract/1/0x6e810d5c33a4355ce1b4107f5722787bfd7acf24?fields=deployment,proxyResolution) and [verified event ABI](https://sourcify.dev/server/v2/contract/1/0x838422BAF6D5975960EbC4A4F32ed98A68feDf7c?fields=abi). The public table reports coverage and freshness without linking to an upstream website. Coverage excludes payouts outside the tracked contract and token.
 
+The default feed also reads executed RiseUSD settlements on finalized Arbitrum One for the Tradeify and FundedNext company accounts. Their tracked history starts on November 1, 2026. A closed 15-minute bucket is the boundary for each rolling window. The account events identify executed settlements but do not identify recipient purpose, so the table labels them separately from Propr's trader-only events. Breakout is excluded because outbound USDC from its wallet does not distinguish trader payments from other disbursements.
+
 Set `PAYOUT_FEED_URL` as a Worker runtime secret pointing to an HTTPS endpoint that you are authorized to display without a public source link. If the endpoint needs bearer authentication, set `PAYOUT_FEED_TOKEN` as a runtime secret. A provider adapter can normalize its response to this format:
 
 ```json

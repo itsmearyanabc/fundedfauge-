@@ -1,4 +1,15 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';
+import {riseSnapshot} from './worker/rise-chain.mjs';
+const cutoff = Date.parse('2026-12-06T10:00:00Z') / 1000;
+const newest = {at:cutoff-100,amount:125000000};
+const bucket = {count:1,total:newest.amount,largest:newest.amount,latest:newest};
+const older = {count:1,total:200000000,largest:200000000,latest:{at:cutoff-172800,amount:200000000}};
+const riseFirm = {all:{count:2,total:325000000,largest:200000000,latest:newest},buckets:[[cutoff-172800,older],[cutoff-900,bucket]]};
+const riseWindows = riseSnapshot({asOf:cutoff,firms:{'tradeify-futures':riseFirm,fundednext:riseFirm}}).windows;
+assert.equal(riseWindows['24h'][0].largest,125);
+assert.equal(riseWindows['7d'][0].largest,200);
+assert.equal(riseWindows['30d'][0].latest.amount,125);
+assert.equal(riseWindows.all[0].count,2);
 const source=fs.readFileSync('worker/api.js','utf8');const {default:app}=await import('data:text/javascript;base64,'+Buffer.from('const assets={"/admin/index.html":{data:"RWRpdG9yaWFsIGRlc2s="}};'+source).toString('base64'));
 const payoutSource=fs.readFileSync('worker/payout-feed.js','utf8');
 const {normalizePayoutFeed}=await import('data:text/javascript;base64,'+Buffer.from(payoutSource+'\nexport {normalizePayoutFeed};').toString('base64'));

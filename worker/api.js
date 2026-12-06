@@ -99,12 +99,29 @@ const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control
 export default {
 async scheduled(_event, env) {
  if (env.PAYOUT_FEED_URL) await refreshPayoutFeed(env);
- else await refreshProprPayouts(env, proprSeed);
+ else {
+  const results = await Promise.allSettled([refreshProprPayouts(env, proprSeed), refreshRisePayouts(env, riseSeed.state)]);
+  const failures = results.filter(result => result.status === 'rejected');
+  if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'On-chain refresh incomplete');
+ }
 },
 async fetch(req,env){const u=new URL(req.url);try{
 if (u.pathname === '/api/payouts') {
  if (req.method !== 'GET') return json({error:'Method not allowed'},405);
- const snapshot = env.PAYOUT_FEED_URL ? await readPayoutFeed(env) : await readProprPayouts(env, proprSeed);
+ let snapshot;
+ if (env.PAYOUT_FEED_URL) {
+  snapshot = await readPayoutFeed(env);
+ } else {
+  const [propr, rise] = await Promise.all([readProprPayouts(env, proprSeed), readRisePayouts(env, riseSeed.snapshot)]);
+  snapshot = {
+   asOf: [propr.asOf, rise.asOf].sort()[0],
+   coverage: 'Tracked Ethereum trader payouts and Arbitrum Rise settlements',
+   windows: Object.fromEntries(Object.entries(propr.windows).map(([period, rows]) => [period,
+    [...rows.map(row => ({...row,evidence:'Ethereum USDC trader payouts',trackedSince:'contract deployment',asOf:propr.asOf})),
+     ...rise.windows[period]].sort((a,b) => b.total - a.total)
+   ]))
+  };
+ }
  return json({snapshot});
 }
 if (u.pathname === '/admin/login') {

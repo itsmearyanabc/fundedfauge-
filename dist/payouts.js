@@ -41,7 +41,7 @@ function renderPayouts(container, query, focusKey) {
  ).join('')}</div></fieldset>`;
  const money = value => value == null ? '—' : payoutUsd.format(value);
  const asOf = payoutFeed
-  ? `Feed snapshot · ${payoutDate.format(new Date(payoutFeed.asOf))} UTC${Date.now() - Date.parse(payoutFeed.asOf) > 3600000 ? ' · Delayed' : ''}`
+  ? `Feed coverage through at least ${payoutDate.format(new Date(payoutFeed.asOf))} UTC${Date.now() - Date.parse(payoutFeed.asOf) > 3600000 ? ' · Delayed' : ''}`
   : `Selected firms · 30-day snapshot as of ${payoutSnapshot.asOf}`;
  container.innerHTML = `
   <div class="payout-filters">
@@ -50,7 +50,7 @@ function renderPayouts(container, query, focusKey) {
    ${buttons('coverage','Firm coverage',[['all','All tracked firms'],['on-chain','On-chain programs']])}
   </div>
   <p class="preview-note">${asOf}</p>
-  ${payoutFeed?.coverage ? `<p class="fine payout-coverage">${escapeHTML(payoutFeed.coverage)}. All time starts at the tracked contract’s deployment.</p>` : ''}
+  ${payoutFeed?.coverage ? `<p class="fine payout-coverage">${escapeHTML(payoutFeed.coverage)}. All time covers each firm’s tracked history.</p>` : ''}
   <div data-payout-results></div>`;
  const results = container.querySelector('[data-payout-results]');
  if (!rows.length) {
@@ -59,16 +59,16 @@ function renderPayouts(container, query, focusKey) {
   results.innerHTML = `<div class="empty-state"><h3>${title}</h3><p>${message}</p></div>`;
  } else {
   results.innerHTML = `<div class="payout-table" role="region" aria-label="Payout ranking table" tabindex="0"><table>
-   <thead><tr><th scope="col">Firm</th><th scope="col">Verified on-chain payouts</th><th scope="col">Verified payout count</th><th scope="col">Largest</th><th scope="col">Average</th><th scope="col">Latest payout</th></tr></thead>
+   <thead><tr><th scope="col">Firm</th><th scope="col">Verified on-chain ${payoutFeed?.coverage ? 'payments' : 'payouts'}</th><th scope="col">Count</th><th scope="col">Largest</th><th scope="col">Average</th><th scope="col">Latest ${payoutFeed?.coverage ? 'payment' : 'payout'}</th></tr></thead>
    <tbody>${rows.map(row => {
     const logo = row.logo || Object.hasOwn(payoutLogos,row.id) && payoutLogos[row.id];
     return `<tr>
-    <th scope="row"><div class="payout-firm">${logo ? `<img src="/assets/${logo}" alt="" width="84" height="32" loading="lazy">` : ''}<span>${escapeHTML(row.name)}</span></div></th>
+    <th scope="row"><div class="payout-firm">${logo ? `<img src="/assets/${logo}" alt="" width="84" height="32" loading="lazy">` : ''}<span>${escapeHTML(row.name)}${row.evidence ? `<small class="payout-evidence">${escapeHTML(row.evidence)}</small>` : ''}${period === 'all' && row.trackedSince ? `<small class="payout-evidence">Tracked since ${escapeHTML(row.trackedSince)}</small>` : ''}</span></div></th>
     <td>${money(row.total)}</td><td>${payoutCount.format(row.count)}</td><td>${money(row.largest)}</td>
     <td>${money(row.total / row.count)}</td><td>${row.latest ? `<strong>${money(row.latest.amount)}</strong><br><time datetime="${row.latest.at}">${payoutDate.format(new Date(row.latest.at))} UTC</time>` : '—'}</td>
    </tr>`;
    }).join('')}</tbody></table></div>
-   <p class="fine">Figures cover tracked on-chain payments.${payoutFeed?.coverage ? ' USDC amounts are shown at face value.' : ''}${payoutFeed ? '' : ' Largest and latest are unavailable in the dated snapshot.'}</p>`;
+   <p class="fine">Figures cover tracked on-chain payments.${payoutFeed?.coverage ? ' USDC and RiseUSD are shown at USD face value.' : ''}${payoutFeed ? '' : ' Largest and latest are unavailable in the dated snapshot.'}</p>`;
  }
  container.querySelectorAll('[data-payout-filter]').forEach(control => control.addEventListener('click', () => {
   const {payoutFilter, value} = control.dataset;
