@@ -61,6 +61,13 @@ function showQuestion(){const q=questions[step];open(`<div class="eyebrow">FIND 
 function showQuizResult(){open(`<div class="eyebrow">YOUR PREFERENCES</div><h2 class="modal-title">A good match starts with you.</h2><p class="modal-copy">${answers.join(' · ')}</p><p class="modal-copy" style="margin-top:16px">Live plan rules and payment data are not connected, so we cannot yet verify a suitable match. You can explore the editorial shortlist and review each provider’s terms.</p><div class="modal-actions"><button class="button dark" id="browse-results">Explore the shortlist</button><button class="subtle-button" id="restart-quiz">Start again</button></div>`);body.querySelector('#browse-results').onclick=()=>{modal.close();if(location.pathname.startsWith('/admin'))location.href='/#rankings';else document.querySelector('#rankings').scrollIntoView({behavior:'smooth'})};body.querySelector('#restart-quiz').onclick=startQuiz}
 function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800)}
 if(location.pathname.startsWith('/admin')){document.querySelector('#public').hidden=true;document.querySelector('#admin').hidden=false;document.querySelector('.mobile-cta').hidden=true;document.querySelectorAll('header nav a').forEach(a=>a.href='/'+a.getAttribute('href'));document.title='Editorial desk — FundedFauj'}
+if (location.pathname.startsWith('/admin')) {
+ const signOut = document.createElement('form');
+ signOut.method = 'post';
+ signOut.action = '/admin/logout';
+ signOut.innerHTML = '<button class="subtle-button" type="submit">Sign out</button>';
+ document.querySelector('.admin-tabs').append(signOut);
+}
 render();if('IntersectionObserver' in window){const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.08});document.querySelectorAll('.how,.trust-grid article,.faq,.closing').forEach(el=>{el.classList.add('reveal');io.observe(el)})}
 
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const word=document.querySelector('#rotating-word');if(word){const words=['right account.','right rules.','right move.'];let n=0;setInterval(()=>{word.classList.add('word-changing');setTimeout(()=>{n=(n+1)%words.length;word.textContent=words[n];word.classList.remove('word-changing')},250)},3500)}}

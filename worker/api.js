@@ -1,13 +1,81 @@
-async function authorized(req,env){
- if(!env.ADMIN_USER||!env.ADMIN_PASSWORD||env.ADMIN_PASSWORD.length<24)return false;
- const actual=req.headers.get('Authorization')||'';
- const expected='Basic '+btoa(env.ADMIN_USER+':'+env.ADMIN_PASSWORD);
- const digest=async x=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x)));
- const a=await digest(actual),b=await digest(expected);let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];return diff===0;
+const sessionAge = 7200;
+const cookieName = '__Host-fauj-admin';
+const configured = env => Boolean(env.ADMIN_USER && env.ADMIN_PASSWORD?.length >= 24);
+const digest = async value => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+const sessionToken = req => req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-fauj-admin=([a-f0-9]{64})(?:;|$)/)?.[1];
+const sessionKey = async (token, env) => 'session-' + hex(await digest(JSON.stringify([token, env.ADMIN_USER, env.ADMIN_PASSWORD])));
+const sessionCookie = (token, maxAge) => `${cookieName}=${token}; Max-Age=${maxAge}; Path=/; Secure; HttpOnly; SameSite=Strict`;
+async function authorized(req, env) {
+ const token = sessionToken(req);
+ if (!token || !configured(env) || !env.DB) return false;
+ const row = await env.DB.prepare('SELECT updated_at FROM catalog WHERE id = ?').bind(await sessionKey(token, env)).first();
+ return Boolean(row && Date.parse(row.updated_at) > Date.now());
 }
-const login=()=>new Response('Administrator authentication required',{status:401,headers:{'WWW-Authenticate':'Basic realm="FundedFauj admin", charset="UTF-8"','Cache-Control':'no-store'}});
+const adminHeaders = {
+ 'Cache-Control': 'no-store',
+ 'Content-Type': 'text/html; charset=utf-8',
+ 'X-Content-Type-Options': 'nosniff',
+ 'X-Frame-Options': 'DENY',
+ 'X-Robots-Tag': 'noindex',
+ 'Referrer-Policy': 'no-referrer'
+};
+function loginPage(message = '', status = 200, headers = {}) {
+ return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin sign-in | FundedFauj</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/polish.css"></head><body class="admin-login"><main class="admin-login-card"><a href="/" class="logo"><img src="/assets/brand.svg" alt="FundedFauj"></a><h1>Admin sign-in</h1><form method="post" action="/admin/login"><label>Admin ID<input name="id" autocomplete="username" required maxlength="256"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label>${message ? `<p role="alert" class="login-error">${message}</p>` : ''}<button class="button dark" type="submit">Sign in</button></form><a class="text-link" href="/">Back to FundedFauj</a></main></body></html>`, {
+  status, headers: {...adminHeaders, 'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...headers}
+ });
+}
+const adminRedirect = cookie => new Response(null, {status: 303, headers: {Location: '/admin', 'Set-Cookie': cookie, 'Cache-Control': 'no-store'}});
+async function signIn(req, env, origin) {
+ if (req.headers.get('Origin') !== origin) return loginPage('Please open the admin page and try again.', 403);
+ if (!configured(env) || !env.DB || !env.ADMIN_LOGIN_LIMIT) return loginPage('Admin sign-in is temporarily unavailable.', 503);
+ const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+ const {success} = await env.ADMIN_LOGIN_LIMIT.limit({key: 'fundedfauj-login:' + ip});
+ if (!success) return loginPage('Too many attempts. Please wait a minute, then try again.', 429, {'Retry-After': '60'});
+ if (!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return loginPage('Please use the sign-in form.', 400);
+ const reader = req.body?.getReader();
+ if (!reader) return loginPage('Please use the sign-in form.', 400);
+ const decoder = new TextDecoder();
+ let length = 0;
+ let encoded = '';
+ for (;;) {
+  const {value, done} = await reader.read();
+  if (done) break;
+  length += value.byteLength;
+  if (length > 8192) {
+   await reader.cancel();
+   return loginPage('The sign-in submission is too large.', 413);
+  }
+  encoded += decoder.decode(value, {stream: true});
+ }
+ const form = new URLSearchParams(encoded + decoder.decode());
+ const actual = await digest(JSON.stringify([form.get('id'), form.get('password')]));
+ const expected = await digest(JSON.stringify([env.ADMIN_USER, env.ADMIN_PASSWORD]));
+ let mismatch = 0;
+ for (let i = 0; i < actual.length; i++) mismatch |= actual[i] ^ expected[i];
+ if (mismatch) return loginPage('Admin ID or password is incorrect.', 401);
+ const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+ const expires = new Date(Date.now() + sessionAge * 1000).toISOString();
+ const previous = sessionToken(req);
+ if (previous) await env.DB.prepare('DELETE FROM catalog WHERE id = ?').bind(await sessionKey(previous, env)).run();
+ await env.DB.prepare("DELETE FROM catalog WHERE id GLOB 'session-*' AND updated_at <= ?").bind(new Date().toISOString()).run();
+ await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?)').bind(await sessionKey(token, env), '{}', expires).run();
+ return adminRedirect(sessionCookie(token, sessionAge));
+}
+const login=()=>json({error:'Administrator sign-in required'},401);
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export default {async fetch(req,env){const u=new URL(req.url);try{
+if (u.pathname === '/admin/login') {
+ if (req.method === 'POST') return await signIn(req, env, u.origin);
+ return new Response(null, {status: 303, headers:{Location:'/admin','Cache-Control':'no-store'}});
+}
+if (u.pathname === '/admin/logout') {
+ if (req.method !== 'POST') return json({error:'Method not allowed'},405);
+ if (req.headers.get('Origin') !== u.origin) return json({error:'Invalid origin'},403);
+ const token = sessionToken(req);
+ if (token && configured(env) && env.DB) await env.DB.prepare('DELETE FROM catalog WHERE id = ?').bind(await sessionKey(token, env)).run();
+ return adminRedirect(sessionCookie('', 0));
+}
 if(u.pathname==='/api/popup'){
  if(req.method==='GET'){const r=await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('popup').first();return json(r?JSON.parse(r.payload):{enabled:false})}
  if(req.method!=='PUT')return json({error:'Method not allowed'},405);
@@ -33,6 +101,7 @@ const data=await req.json();if(!Array.isArray(data)||data.length>100) return jso
 const ids=new Set();for(const f of data){if(typeof f.id!=='string'||! /^[a-z0-9-]{1,60}$/.test(f.id)||ids.has(f.id)||typeof f.name!=='string'||!f.name.trim()||f.name.length>100||typeof f.description!=='string'||f.description.length>2000||!Number.isInteger(f.order)||f.order<1||f.order>999)return json({error:'Invalid firm fields'},400);ids.add(f.id);for(const field of ['url','offerUrl'])if(f[field]){const link=new URL(f[field]);if(link.protocol!=='https:'||link.username||link.password)return json({error:'Use HTTPS partner links'},400)}if((f.code||'').length>80||(f.offer||'').length>300)return json({error:'Offer too long'},400);if(f.expires&&isNaN(Date.parse(f.expires)))return json({error:'Invalid expiry'},400)}
 await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('main',JSON.stringify(data),new Date().toISOString()).run();return json({ok:true})}
 if(u.pathname==='/api/me')return json({admin:await authorized(req,env)});
-if(u.pathname.startsWith('/admin')&&!await authorized(req,env))return login();
-const key=u.pathname.startsWith('/admin')?'/admin/index.html':u.pathname==='/'?'/index.html':u.pathname;const a=assets[key];if(!a)return new Response('Not found',{status:404});return new Response(Uint8Array.from(atob(a.data),c=>c.charCodeAt(0)),{headers:{'Content-Type':a.type,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'}})
+const isAdmin = u.pathname === '/admin' || u.pathname === '/admin/' || u.pathname === '/admin/index.html';
+if (isAdmin && !await authorized(req,env)) return loginPage();
+const key=isAdmin?'/admin/index.html':u.pathname==='/'?'/index.html':u.pathname;const a=assets[key];if(!a)return new Response('Not found',{status:404});return new Response(Uint8Array.from(atob(a.data),c=>c.charCodeAt(0)),{headers:isAdmin?adminHeaders:{'Content-Type':a.type,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'}})
 }catch(e){return json({error:'Unable to complete request. Check your data or retry.'},500)}}};

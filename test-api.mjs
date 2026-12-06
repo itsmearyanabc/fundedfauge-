@@ -1,10 +1,57 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';
-const source=fs.readFileSync('worker/api.js','utf8');const {default:app}=await import('data:text/javascript;base64,'+Buffer.from('const assets={};'+source).toString('base64'));
+const source=fs.readFileSync('worker/api.js','utf8');const {default:app}=await import('data:text/javascript;base64,'+Buffer.from('const assets={"/admin/index.html":{data:"RWRpdG9yaWFsIGRlc2s="}};'+source).toString('base64'));
+const origin = 'https://test.example';
+const credentials = {ADMIN_USER:'admin', ADMIN_PASSWORD:'a'.repeat(32)};
+const sessions = new Map();
+function withSessions(db) {
+ return {prepare(sql) {
+  return {bind(...args) {
+   if (sql.includes("id GLOB 'session-*'")) return {run: async()=>{}};
+   if (!String(args[0]).startsWith('session-')) return db.prepare(sql).bind(...args);
+   return {
+    first: async () => sessions.get(args[0]),
+    run: async () => sql.startsWith('DELETE')
+     ? sessions.delete(args[0])
+     : sessions.set(args[0],{updated_at:args[2]})
+   };
+  }};
+ }};
+}
+const signIn = (env, password = credentials.ADMIN_PASSWORD, sourceOrigin = origin) =>
+ app.fetch(new Request(origin+'/admin/login',{
+  method:'POST', headers:{Origin:sourceOrigin},
+  body:new URLSearchParams({id:credentials.ADMIN_USER,password})
+ }),env);
+const loginEnv = {...credentials, DB:withSessions(), ADMIN_LOGIN_LIMIT:{limit:async()=>({success:true})}};
+const page = await app.fetch(new Request(origin+'/admin'),loginEnv);
+assert.equal(page.status,200);
+assert.equal(page.headers.has('WWW-Authenticate'),false);
+assert.match(await page.text(), /Admin ID/);
+assert.equal((await signIn(loginEnv,'incorrect')).status,401);
+assert.equal((await signIn(loginEnv,undefined,'https://other.example')).status,403);
+assert.equal((await signIn({...loginEnv,ADMIN_LOGIN_LIMIT:undefined})).status,503);
+const blocked = await signIn({...loginEnv,ADMIN_LOGIN_LIMIT:{limit:async()=>({success:false})}});
+assert.equal(blocked.status,429);
+assert.equal(blocked.headers.get('Retry-After'),'60');
+const signedIn = await signIn(loginEnv);
+assert.equal(signedIn.status,303);
+const cookieHeader = signedIn.headers.get('Set-Cookie');
+assert.match(cookieHeader,/Secure; HttpOnly; SameSite=Strict/);
+const cookie = cookieHeader.split(';')[0];
+const adminPage = (value, env=loginEnv) => app.fetch(new Request(origin+'/admin',{headers:{Cookie:value}}),env);
+assert.match(await (await adminPage(cookie)).text(), /Editorial desk/);
+assert.match(await (await adminPage(cookie+'a')).text(), /Admin ID/);
+assert.match(await (await adminPage(cookie,{...loginEnv,ADMIN_PASSWORD:'b'.repeat(32)})).text(), /Admin ID/);
+const logoutSession = (await signIn(loginEnv)).headers.get('Set-Cookie').split(';')[0];
+const logout = await app.fetch(new Request(origin+'/admin/logout',{method:'POST',headers:{Cookie:logoutSession,Origin:origin}}),loginEnv);
+assert.match(logout.headers.get('Set-Cookie'),/Max-Age=0/);
+assert.match(await (await adminPage(logoutSession)).text(), /Admin ID/);
+console.log('PASS: visible sign-in form, invalid credentials, origin check, rate limit, session protection and sign-out');
 let saved;const DB={prepare(){return {bind(...values){return {first:async()=>saved?{payload:saved}:null,run:async()=>{saved=values[1]}}}}}};
 const item={id:'test',name:'Test firm',description:'Testing',order:1,url:'https://example.com',featured:false};
-const call=(method,data,authorized=true,origin='https://test.example')=>app.fetch(new Request('https://test.example/api/catalog',{method,headers:{'content-type':'application/json',...(authorized?{'Authorization':'Basic '+btoa('admin:'+ 'a'.repeat(32))}:{}),Origin:origin},...(data?{body:JSON.stringify(data)}:{})}),{DB,ADMIN_USER:'admin',ADMIN_PASSWORD:'a'.repeat(32)});
+const call=(method,data,authorized=true,sourceOrigin=origin)=>app.fetch(new Request(origin+'/api/catalog',{method,headers:{'content-type':'application/json',...(authorized?{Cookie:cookie}:{}),Origin:sourceOrigin},...(data?{body:JSON.stringify(data)}:{})}),{...credentials,DB:withSessions(DB)});
 assert.equal((await call('PUT',[item],false)).status,403);assert.equal((await call('PUT',[item],true,'https://evil.example')).status,403);assert.equal((await call('PUT',[{...item,url:'javascript:alert(1)'}])).status,400);assert.equal((await call('PUT',[item])).status,200);assert.deepEqual(await (await call('GET')).json(),[item]);assert.equal((await call('PUT',[{...item,order:-1}])).status,400);assert.equal((await call('PUT',[])).status,200);assert.deepEqual(await (await call('GET')).json(),[]);console.log('PASS: authorization, origin checks, URL validation, save/read/delete, ranking validation');
-assert.equal((await app.fetch(new Request('https://test.example/admin'),{DB})).status,401);
+assert.match(await (await app.fetch(new Request(origin+'/admin'),{DB})).text(), /Admin ID/);
 assert.equal((await app.fetch(new Request('https://test.example/api/popup',{method:'PUT',headers:{Origin:'https://test.example','Content-Type':'application/json'},body:JSON.stringify({enabled:true})}),{DB})).status,401);
 assert.equal((await app.fetch(new Request('https://test.example/api/leads'),{DB})).status,401);
 assert.equal((await app.fetch(new Request('https://test.example/api/leads',{method:'POST',headers:{Origin:'https://test.example','Content-Type':'application/json'},body:JSON.stringify({name:'Test',email:'test@example.com',consent:false})}),{DB})).status,400);
@@ -15,8 +62,8 @@ const popupDB={prepare(sql){return{bind(...values){return{
  run:async()=>{if(!sql.includes('DO NOTHING')||!records.has(values[0]))records.set(values[0],{payload:values[1],updated_at:values[2]});return{success:true}},
  all:async()=>({results:[...records.entries()].filter(([key])=>key.startsWith('lead-')).map(([,v])=>v)})
 }}}}};
-const popupEnv={DB:popupDB,ADMIN_USER:'admin',ADMIN_PASSWORD:'a'.repeat(32)};
-const request=(path,method='GET',data,auth=false)=>app.fetch(new Request('https://test.example'+path,{method,headers:{Origin:'https://test.example','Content-Type':'application/json',...(auth?{Authorization:'Basic '+btoa('admin:'+'a'.repeat(32))}:{})},...(data?{body:JSON.stringify(data)}:{})}),popupEnv);
+const popupEnv={...credentials,DB:withSessions(popupDB)};
+const request=(path,method='GET',data,auth=false)=>app.fetch(new Request(origin+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:cookie}:{})},...(data?{body:JSON.stringify(data)}:{})}),popupEnv);
 const popup={enabled:true,type:'signup',title:'Join the Fauj',message:'Get updates'};
 assert.equal((await request('/api/popup','PUT',popup,true)).status,200);
 assert.equal((await (await request('/api/popup')).json()).title,popup.title);

@@ -4,6 +4,11 @@
   "main": "dist/server/index.js",
   "compatibility_date": "2026-12-01",
   "build": { "command": "node build.mjs" },
+  "ratelimits": [{
+    "name": "ADMIN_LOGIN_LIMIT",
+    "namespace_id": "864207531",
+    "simple": { "limit": 5, "period": 60 }
+  }],
   "d1_databases": [{
     "binding": "DB",
     "database_name": "fundedfauj-production",
