@@ -117,6 +117,55 @@ header {
 }
 .promo-copy-row button { flex-shrink: 0; }
 .promo-panel .promo-status { margin-top: 8px; font-size: 13px; }
+
+/* Shared glass treatment for the account finder across the public page. */
+body header .button[data-quiz],
+body .hero .button[data-quiz],
+body .how .button[data-quiz],
+body .closing .button[data-quiz],
+body .mobile-cta button[data-quiz] {
+ color: #fff3ff;
+ background: radial-gradient(ellipse at 24% 0%, #e6baff55, transparent 58%),
+  linear-gradient(150deg, #6938a9, #3a1b63 85%);
+ border: 1px solid #cf9fff88;
+ box-shadow: inset 0 1px 0 #f7d8ff66, inset 0 -8px 20px #ad6aff21, 0 5px 26px #a269f532;
+}
+body button[data-quiz] .spark { color: #ecd0ff; }
+@media (hover: hover) {
+ body header .button[data-quiz]:hover,
+ body .hero .button[data-quiz]:hover,
+ body .how .button[data-quiz]:hover,
+ body .closing .button[data-quiz]:hover,
+ body .mobile-cta button[data-quiz]:hover {
+  background: radial-gradient(ellipse at 24% 0%, #efcbff60, transparent 62%),
+   linear-gradient(150deg, #7844b8, #452177 85%);
+  box-shadow: inset 0 1px 0 #f7d8ff88, 0 5px 34px #a269f55c;
+ }
+}
+.mobile-cta button[data-quiz] { border-radius: 12px; }
+#modal .quiz-option {
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ gap: 12px;
+ min-height: 52px;
+ color: #f6edff;
+ background: #221832;
+ border: 1px solid #644e80;
+ border-radius: 14px;
+ transition: background .2s ease, border-color .2s ease;
+}
+#modal .quiz-option span { color: #d8bbff; }
+#modal .quiz-option:focus-visible,
+#modal .quiz-option:active { background: #38234f; border-color: #bd96f4; }
+@media (hover: hover) {
+ #modal .quiz-option:hover { background: #38234f; border-color: #bd96f4; transform: none; }
+}
+#modal .quiz-progress { background: #39294b; }
+#modal .quiz-progress span { background: #c39afc; border-radius: inherit; }
+#modal .quiz-back { color: #e1c8ff; min-height: 44px; }
+#modal .quiz-options ~ .fine { color: #bcb0c9; }
+
 @media (max-width: 760px) {
  header { width: calc(100% - 16px); border-radius: 0 0 20px 20px; padding-inline: 12px; }
  header nav.open { top: calc(100% + 6px); border: 1px solid #a58dc62b; border-radius: 18px; }
