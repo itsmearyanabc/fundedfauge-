@@ -1,4 +1,23 @@
 /* Continuous dark palette, green hero atmosphere and purple waves. */
+html{background:#050a07}body{isolation:isolate}.site-energy{position:fixed;inset:0;z-index:-1;opacity:.65;background:radial-gradient(ellipse at 85% 40%,#6632ab24,transparent 65%);contain:strict}
+body .hero{background:radial-gradient(ellipse at 85% 50%,#12372399,#06120c66 65%)}
+body .rankings{background:#060a08b8;backdrop-filter:blur(8px)}body .how,body .faq,body footer{background:transparent}
+body .trust{background:radial-gradient(ellipse at 80% 10%,#36224b33,#0a160f66 65%);border:0}
+body .principles{background:#0a161077;border:0}
+.steps article,.how article{border:0!important;border-radius:28px!important;background:linear-gradient(130deg,#26352e55,#251b3533)!important;padding:26px!important;margin:14px 0;box-shadow:inset 0 1px #c8b3ff15!important}
+.trust-grid article{border-radius:28px!important;border-color:#b69bff20!important;background:linear-gradient(135deg,#1b2b2066,#24192f44)!important;box-shadow:inset 0 1px #c8b3ff15!important}
+.rankings .firm-row,.payout-table,.empty-state{border-radius:24px}.payout-table{background:#0b100eb3;border-color:#a88aff26;box-shadow:0 20px 65px #0003}.payout-firm{display:flex;align-items:center;gap:20px}.payout-firm img{object-fit:contain;flex-shrink:0;max-width:84px}.payout-table tr{transition:background .25s}.payout-table tbody tr:hover{background:#b386ff12}
+.button,.subtle-button,.search,select,.tabs{border-radius:14px}.tabs button{border-radius:11px}.rankings .tabs button.active{background:linear-gradient(135deg,#bb8bff,#dcc2ff);color:#241139;box-shadow:0 0 28px #a065ff35}.rankings h2 em{color:#c9a5ff;text-shadow:0 0 30px #b579ff22}
+.feature-card{position:relative;overflow:hidden;border-radius:28px;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) rotate(-3deg);transition:transform .35s ease,box-shadow .35s ease!important}
+.hero-art:hover .feature-card{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) rotate(-1deg)}
+.card-light{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--light-x,75%) var(--light-y,20%),#c299ff23,transparent 55%);opacity:.45;transition:opacity .3s}.engaged .card-light{opacity:1}
+.feature-card:after{content:'';position:absolute;inset:-150% -80%;pointer-events:none;background:linear-gradient(105deg,transparent 44%,#c9aaff12 49%,#ffffff0c 50%,transparent 56%);animation:cardSweep 9s ease-in-out infinite;transform:translateX(-25%)}
+.hero .feature-card{animation:cardAura 6s ease-in-out infinite}.feature-card .mini-brand img{animation:brandLift 5s ease-in-out infinite}.feature-card .card-star{color:#c79cff;animation:starTurn 16s linear infinite}.momentum-panel{border:1px solid #a988ff26;border-radius:18px;background:linear-gradient(135deg,#0b1711,#1e142755)!important}.momentum-title>span{color:#be92ff;animation:brandLift 4s ease-in-out infinite}
+.pressed{transform:scale(.98)!important;box-shadow:0 0 26px #b17aff28!important}
+@keyframes cardSweep{0%,20%{transform:translateX(-35%) rotate(-8deg)}70%,100%{transform:translateX(35%) rotate(-8deg)}}
+@keyframes cardAura{0%,100%{box-shadow:0 25px 65px #0006,0 0 35px #8e54e518}50%{box-shadow:0 25px 65px #0006,0 0 60px #b16aff30}}
+@keyframes brandLift{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}@keyframes starTurn{to{transform:rotate(360deg)}}
+@media(max-width:760px){.payout-firm{gap:12px}.payout-firm img{width:60px;max-width:60px;height:30px}.payout-table table{min-width:0}.payout-table th,.payout-table td{padding:16px 10px;font-size:12px}.payout-firm{flex-direction:column;align-items:flex-start;gap:7px}.payout-table th:nth-child(2){max-width:100px}.steps article,.how article{padding:22px!important;border-radius:24px!important}.trust-grid article{border-radius:24px!important}.site-energy{opacity:.5}.rankings{backdrop-filter:none!important}.feature-card:after{animation-duration:12s}}
 body{background:#050a07;color:#e8f5ec;--ink:#e8f5ec;--muted:#a0b6a7;--line:#294033;--pale:#101d15}
 header{background:#08110deF;border-color:#254132;box-shadow:0 12px 35px #0004}header nav a{color:#d7eade}header nav a:after{background:#78efa6}
 .logo img{mix-blend-mode:normal;filter:brightness(0) saturate(100%) invert(89%) sepia(24%) saturate(670%) hue-rotate(80deg) brightness(103%) contrast(94%)}
