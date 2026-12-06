@@ -38,13 +38,14 @@ const adminRedirect = cookie => new Response(null, {status: 303, headers: {Locat
 async function signIn(req, env, origin) {
  const respond = (message, status, headers) => loginPage(env, message, status, headers);
  if (req.headers.get('Origin') !== origin) return respond('Reload the admin page before signing in.', 403);
- if (!configured(env) || !env.DB || !env.ADMIN_LOGIN_LIMIT) return respond('Admin sign-in is temporarily unavailable.', 503);
- if ((env.TURNSTILE_SITE_KEY || env.TURNSTILE_SECRET) && !turnstileConfigured(env)) {
-  return respond('Admin verification is temporarily unavailable.', 503);
- }
+ if (!env.ADMIN_LOGIN_LIMIT) return respond('Admin sign-in protection is temporarily unavailable.', 503);
  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
  const {success} = await env.ADMIN_LOGIN_LIMIT.limit({key: 'fundedfauj-login:' + ip});
  if (!success) return respond('Too many attempts. Please wait a minute, then try again.', 429, {'Retry-After': '60'});
+ if (!configured(env) || !env.DB) return respond('Admin sign-in has not been configured. Contact the site owner.', 503);
+ if ((env.TURNSTILE_SITE_KEY || env.TURNSTILE_SECRET) && !turnstileConfigured(env)) {
+  return respond('Admin verification is temporarily unavailable.', 503);
+ }
  if (!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return respond('Please use the sign-in form.', 400);
  const reader = req.body?.getReader();
  if (!reader) return respond('Please use the sign-in form.', 400);
