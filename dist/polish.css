@@ -55,3 +55,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
  .mobile-cta{box-shadow:0 -8px 30px #00000012}.mobile-cta a,.mobile-cta button{min-height:48px;display:flex;align-items:center;justify-content:center}.mobile-cta button{padding:12px 20px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* Brighter violet accents, legible conversion buttons and softer FAQ panels. */
+body .hero h1 em{color:#c599ff;text-shadow:0 0 32px #b77bff55}
+body .hero .button.dark,body header .button.dark,body .closing .button.light,body .mobile-cta button{background:linear-gradient(135deg,#b784ff,#d8b9ff);color:#26113d;border-color:#e2cdff66;box-shadow:0 0 26px #aa65ff3b,inset 0 1px #fff6}
+body .hero .button.dark:hover,body header .button.dark:hover,body .closing .button.light:hover{background:linear-gradient(135deg,#ca9fff,#e5ceff);color:#26113d;box-shadow:0 0 38px #b67aff66}
+body .hero .button.dark .spark,body header .button.dark .spark,body .closing .button.light .spark{color:#45216c}
+body .site-energy{opacity:.88;background:radial-gradient(ellipse at 80% 35%,#7f40c731,transparent 68%)}
+body .faq .questions details{border:1px solid #b99aff25;border-radius:22px;margin-bottom:12px;padding:0 22px;background:linear-gradient(135deg,#14221899,#251a3390);box-shadow:inset 0 1px #decaff0d;overflow:hidden;transition:border-color .25s,background .25s,box-shadow .25s}
+body .faq .questions summary{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:19px 0;color:#eff8f1;line-height:1.5}
+body .faq .questions summary span{color:#cda9ff;transition:transform .3s;background:#b78aff12;border-radius:50%;min-width:30px;height:30px;display:grid;place-items:center}
+body .faq .questions details[open]{border-color:#b78aff50;background:linear-gradient(135deg,#14251aaa,#32203f99);box-shadow:0 10px 30px #0002}
+body .faq .questions details[open] summary span{transform:rotate(45deg)}
+body .faq .questions details p{padding:0 0 22px;margin:0;line-height:1.8;color:#b7c9bd}
+.card-market-art{margin:14px 0 8px}.card-market-art svg{width:100%;height:86px;overflow:visible}.card-market-art>span{display:block;font-size:8px;color:#a89ab9;margin-top:6px;letter-spacing:.3px}.market-grid{fill:none;stroke:#cab2ff12;stroke-width:1}.market-candle{animation:candleBreathe 4s ease-in-out infinite;animation-delay:var(--delay);transform-box:fill-box;transform-origin:center}.market-candle path{stroke:#cda3ff;stroke-width:1}.market-candle rect{fill:url(#candle-purple)}.market-candle:nth-child(3n) rect{fill:#647d72}.market-candle:nth-last-child(-n+3){filter:drop-shadow(0 0 4px #b87aff66)}
+@keyframes candleBreathe{0%,100%{opacity:.65;transform:translateY(1px)}50%{opacity:1;transform:translateY(-2px)}}
+@media(hover:hover){body .faq .questions details:hover{border-color:#c39aff55;box-shadow:0 8px 28px #ad77ff0d}}
+@media(max-width:760px){body .faq .questions details{border-radius:20px;padding:0 18px}body .faq .questions summary{font-size:14px;min-height:68px;gap:12px}.card-market-art svg{height:75px}}
+@media(prefers-reduced-motion:reduce){.market-candle{animation:none}}

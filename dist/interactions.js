@@ -2,6 +2,15 @@
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const card=document.querySelector('.feature-card');
  if(card){
+  const panel=card.querySelector('.momentum-panel');
+  if(panel){
+   const art=document.createElement('div');art.className='card-market-art';
+   art.innerHTML='<svg viewBox="0 0 280 95" aria-hidden="true"><defs><linearGradient id="candle-purple" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#8051db"/><stop offset="1" stop-color="#e2b9ff"/></linearGradient></defs><path class="market-grid" d="M0 25H280M0 55H280M0 85H280"/>'+[[14,69,13],[37,62,19],[60,67,12],[83,52,21],[106,47,15],[129,54,12],[152,39,22],[175,33,17],[198,39,13],[221,22,22],[244,16,18],[267,9,14]].map(([x,y,h],i)=>'<g class="market-candle" style="--delay:'+(-i*.28)+'s"><path d="M'+x+' '+(y-7)+'V'+(y+h+7)+'"/><rect x="'+(x-5)+'" y="'+y+'" width="10" height="'+h+'" rx="2"/></g>').join('')+'</svg><span>Market illustration · not live data</span>';
+   panel.querySelector('.data-waiting')?.replaceWith(art);
+   panel.querySelector('.momentum-head>span').textContent='YOUR NEXT CHAPTER';
+   panel.querySelector('.momentum-title strong').textContent='Find your funding path.';
+   panel.querySelector('.chart-caption').innerHTML='<span>Compare. Understand. Get started.</span>';
+  }
   const light=document.createElement('div');light.className='card-light';light.setAttribute('aria-hidden','true');card.prepend(light);
   card.addEventListener('pointermove',e=>{
    if(motion.matches||e.pointerType!=='mouse')return;
