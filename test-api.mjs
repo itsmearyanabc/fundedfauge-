@@ -26,6 +26,7 @@ const loginEnv = {...credentials, DB:withSessions(), ADMIN_LOGIN_LIMIT:{limit:as
 const page = await app.fetch(new Request(origin+'/admin'),loginEnv);
 assert.equal(page.status,200);
 assert.equal(page.headers.has('WWW-Authenticate'),false);
+assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
 assert.match(await page.text(), /Admin ID/);
 assert.equal((await signIn(loginEnv,'incorrect')).status,401);
 assert.equal((await signIn(loginEnv,undefined,'https://other.example')).status,403);
@@ -38,6 +39,24 @@ assert.equal(signedIn.status,303);
 const cookieHeader = signedIn.headers.get('Set-Cookie');
 assert.match(cookieHeader,/Secure; HttpOnly; SameSite=Strict/);
 const cookie = cookieHeader.split(';')[0];
+const turnstileEnv = {...loginEnv, TURNSTILE_SITE_KEY:'example-site', TURNSTILE_SECRET:'example-secret'};
+const widget = await app.fetch(new Request(origin+'/admin'),turnstileEnv);
+assert.match(await widget.text(), /data-action="admin-login"/);
+assert.equal((await signIn(turnstileEnv)).status,400);
+assert.equal((await signIn({...turnstileEnv,TURNSTILE_SECRET:undefined})).status,503);
+const verifyLogin = () => app.fetch(new Request(origin+'/admin/login',{
+ method:'POST', headers:{Origin:origin},
+ body:new URLSearchParams({id:credentials.ADMIN_USER,password:credentials.ADMIN_PASSWORD,'cf-turnstile-response':'test-token'})
+}),turnstileEnv);
+const originalFetch = globalThis.fetch;
+try {
+ globalThis.fetch = async () => Response.json({success:true,action:'admin-login',hostname:'other.example'});
+ assert.equal((await verifyLogin()).status,400);
+ globalThis.fetch = async () => Response.json({success:true,action:'admin-login',hostname:'test.example'});
+ assert.equal((await verifyLogin()).status,303);
+} finally {
+ globalThis.fetch = originalFetch;
+}
 const adminPage = (value, env=loginEnv) => app.fetch(new Request(origin+'/admin',{headers:{Cookie:value}}),env);
 assert.match(await (await adminPage(cookie)).text(), /Editorial desk/);
 assert.match(await (await adminPage(cookie+'a')).text(), /Admin ID/);

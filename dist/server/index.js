@@ -19,23 +19,35 @@ const adminHeaders = {
  'X-Content-Type-Options': 'nosniff',
  'X-Frame-Options': 'DENY',
  'X-Robots-Tag': 'noindex',
- 'Referrer-Policy': 'no-referrer'
+ // Native form POSTs need the same-origin Origin header, including sign-out.
+ 'Referrer-Policy': 'same-origin'
 };
-function loginPage(message = '', status = 200, headers = {}) {
- return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin sign-in | FundedFauj</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/polish.css"></head><body class="admin-login"><main class="admin-login-card"><a href="/" class="logo"><img src="/assets/brand.svg" alt="FundedFauj"></a><h1>Admin sign-in</h1><form method="post" action="/admin/login"><label>Admin ID<input name="id" autocomplete="username" required maxlength="256"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label>${message ? `<p role="alert" class="login-error">${message}</p>` : ''}<button class="button dark" type="submit">Sign in</button></form><a class="text-link" href="/">Back to FundedFauj</a></main></body></html>`, {
-  status, headers: {...adminHeaders, 'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...headers}
+const turnstileConfigured = env => /^[A-Za-z0-9_-]+$/.test(env.TURNSTILE_SITE_KEY || '') && Boolean(env.TURNSTILE_SECRET);
+function loginPage(env, message = '', status = 200, headers = {}) {
+ const enabled = turnstileConfigured(env);
+ const challenge = 'https://challenges.cloudflare.com';
+ const widget = enabled ? `<div class="cf-turnstile" data-sitekey="${env.TURNSTILE_SITE_KEY}" data-action="admin-login" data-theme="dark" data-size="flexible"></div>` : '';
+ const script = enabled ? `<script src="${challenge}/turnstile/v0/api.js" async defer></script>` : '';
+ const policy = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+  + (enabled ? `; script-src ${challenge}; frame-src ${challenge}` : '');
+ return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin sign-in | FundedFauj</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/polish.css">${script}</head><body class="admin-login"><main class="admin-login-card"><a href="/" class="logo"><img src="/assets/brand.svg" alt="FundedFauj"></a><h1>Admin sign-in</h1><form method="post" action="/admin/login"><label>Admin ID<input name="id" autocomplete="username" required maxlength="256"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label>${widget}${message ? `<p role="alert" class="login-error">${message}</p>` : ''}<button class="button dark" type="submit">Sign in</button></form><a class="text-link" href="/">Back to FundedFauj</a></main></body></html>`, {
+  status, headers: {...adminHeaders, 'Content-Security-Policy': policy, ...headers}
  });
 }
 const adminRedirect = cookie => new Response(null, {status: 303, headers: {Location: '/admin', 'Set-Cookie': cookie, 'Cache-Control': 'no-store'}});
 async function signIn(req, env, origin) {
- if (req.headers.get('Origin') !== origin) return loginPage('Please open the admin page and try again.', 403);
- if (!configured(env) || !env.DB || !env.ADMIN_LOGIN_LIMIT) return loginPage('Admin sign-in is temporarily unavailable.', 503);
+ const respond = (message, status, headers) => loginPage(env, message, status, headers);
+ if (req.headers.get('Origin') !== origin) return respond('Reload the admin page before signing in.', 403);
+ if (!configured(env) || !env.DB || !env.ADMIN_LOGIN_LIMIT) return respond('Admin sign-in is temporarily unavailable.', 503);
+ if ((env.TURNSTILE_SITE_KEY || env.TURNSTILE_SECRET) && !turnstileConfigured(env)) {
+  return respond('Admin verification is temporarily unavailable.', 503);
+ }
  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
  const {success} = await env.ADMIN_LOGIN_LIMIT.limit({key: 'fundedfauj-login:' + ip});
- if (!success) return loginPage('Too many attempts. Please wait a minute, then try again.', 429, {'Retry-After': '60'});
- if (!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return loginPage('Please use the sign-in form.', 400);
+ if (!success) return respond('Too many attempts. Please wait a minute, then try again.', 429, {'Retry-After': '60'});
+ if (!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return respond('Please use the sign-in form.', 400);
  const reader = req.body?.getReader();
- if (!reader) return loginPage('Please use the sign-in form.', 400);
+ if (!reader) return respond('Please use the sign-in form.', 400);
  const decoder = new TextDecoder();
  let length = 0;
  let encoded = '';
@@ -45,16 +57,35 @@ async function signIn(req, env, origin) {
   length += value.byteLength;
   if (length > 8192) {
    await reader.cancel();
-   return loginPage('The sign-in submission is too large.', 413);
+   return respond('The sign-in submission is too large.', 413);
   }
   encoded += decoder.decode(value, {stream: true});
  }
  const form = new URLSearchParams(encoded + decoder.decode());
+ if (turnstileConfigured(env)) {
+  const token = form.get('cf-turnstile-response');
+  if (!token || token.length > 2048) return respond('Complete the security check, then try again.', 400);
+  let verification;
+  try {
+   const payload = new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token});
+   if (ip !== 'unknown') payload.set('remoteip',ip);
+   const result = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method:'POST', body:payload, signal:AbortSignal.timeout(5000)
+   });
+   if (!result.ok) throw new Error('Turnstile unavailable');
+   verification = await result.json();
+  } catch {
+   return respond('The security check is temporarily unavailable. Please try again.', 503);
+  }
+  if (verification?.success !== true || verification.action !== 'admin-login' || verification.hostname !== new URL(origin).hostname) {
+   return respond('The security check expired or failed. Please try again.', 400);
+  }
+ }
  const actual = await digest(JSON.stringify([form.get('id'), form.get('password')]));
  const expected = await digest(JSON.stringify([env.ADMIN_USER, env.ADMIN_PASSWORD]));
  let mismatch = 0;
  for (let i = 0; i < actual.length; i++) mismatch |= actual[i] ^ expected[i];
- if (mismatch) return loginPage('Admin ID or password is incorrect.', 401);
+ if (mismatch) return respond('Admin ID or password is incorrect.', 401);
  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
  const expires = new Date(Date.now() + sessionAge * 1000).toISOString();
  const previous = sessionToken(req);
@@ -103,6 +134,6 @@ const ids=new Set();for(const f of data){if(typeof f.id!=='string'||! /^[a-z0-9-
 await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('main',JSON.stringify(data),new Date().toISOString()).run();return json({ok:true})}
 if(u.pathname==='/api/me')return json({admin:await authorized(req,env)});
 const isAdmin = u.pathname === '/admin' || u.pathname === '/admin/' || u.pathname === '/admin/index.html';
-if (isAdmin && !await authorized(req,env)) return loginPage();
+if (isAdmin && !await authorized(req,env)) return loginPage(env);
 const key=isAdmin?'/admin/index.html':u.pathname==='/'?'/index.html':u.pathname;const a=assets[key];if(!a)return new Response('Not found',{status:404});return new Response(Uint8Array.from(atob(a.data),c=>c.charCodeAt(0)),{headers:isAdmin?adminHeaders:{'Content-Type':a.type,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'}})
 }catch(e){return json({error:'Unable to complete request. Check your data or retry.'},500)}}};

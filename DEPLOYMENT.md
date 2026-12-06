@@ -14,6 +14,8 @@ Set `ADMIN_USER` and a unique random `ADMIN_PASSWORD` (at least 24 characters) a
 
 For an additional WAF rule once you connect a custom domain, match `http.request.uri.path eq "/admin/login" and http.request.method eq "POST"`, count by IP and choose Block with a threshold and timeout supported by your Cloudflare plan. The Worker binding also covers the workers.dev URL. [Cloudflare dashboard instructions](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/)
 
+For Turnstile, create a Managed widget in Cloudflare and allow `fundedfauge.armedias007.workers.dev` and any custom hostname where admin sign-in will run. Add its site key and secret as Worker runtime secrets named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`. Save both together. The form displays the widget when both are set, and the Worker verifies its token, hostname and action before accepting credentials. [Turnstile setup](https://developers.cloudflare.com/turnstile/get-started/)
+
 ## Verification
 
 Run `node --check dist/app.js`, `node --check dist/energy.js`, `node test-api.mjs`, and `node build.mjs`.
