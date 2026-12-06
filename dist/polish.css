@@ -1,21 +1,32 @@
-/* White brand header, green hero atmosphere, purple waves, black rankings. */
-header{background:#fffffff5}header nav a{color:#26371f}.logo img{filter:none;mix-blend-mode:multiply}
+/* Continuous dark palette, green hero atmosphere and purple waves. */
+body{background:#050a07;color:#e8f5ec;--ink:#e8f5ec;--muted:#a0b6a7;--line:#294033;--pale:#101d15}
+header{background:#08110deF;border-color:#254132;box-shadow:0 12px 35px #0004}header nav a{color:#d7eade}header nav a:after{background:#78efa6}
+.logo img{mix-blend-mode:normal;filter:brightness(0) saturate(100%) invert(89%) sepia(24%) saturate(670%) hue-rotate(80deg) brightness(103%) contrast(94%)}
+.announcement{background:#0b1911;color:#9fbaa9;border-color:#254132}.announcement a{color:#a5efbc}.announcement>span{color:#88a993}
+.principles{background:#0a1610;border-color:#254132}.principles b,.principles>div{color:#d5e9dc}.principles>span{color:#93ae9d}.outline-icon{color:#83eaa9}
+.how,.faq{background:#050a07;color:#e8f5ec}.how h2,.faq h2,.trust h2{color:#edf8f0}.how p,.faq p,.faq .questions p{color:#a0b6a7}.how .eyebrow,.faq .eyebrow,.trust .eyebrow{color:#89d9a6}
+.how .steps article{border-color:#294033}.how .steps h3{color:#e6f4eb}.how .steps article>span{color:#83eaa9}
+.trust{background:radial-gradient(ellipse at 80% 10%,#142d20,#0a160f 65%);color:#e8f5ec;border-color:#254132}.trust-inner>p{color:#a0b6a7}.trust-grid article{background:#0c1a12;border-color:#2d4937;box-shadow:inset 0 1px #a4efbc15,0 18px 45px #0002}.trust-grid article h3{color:#e8f5ec}.trust-grid article p{color:#a0b6a7}.trust-grid article>span{color:#83eaa9}
+.faq details{background:#0a140e;border-color:#294033}.faq summary{color:#e3f2e8}.closing{background:#0b1b12;border-color:#355641}.footer,footer{background:#050a07;color:#b5ccbd;border-color:#294033}.footer p,footer p{color:#91aa9a}
+.button.dark,header .button.dark{background:#9bf4b8;color:#082512}.button.dark:hover,header .button.dark:hover{background:#c3ffd5}.button.dark .spark{color:#214e30}.subtle-button{background:#112219;color:#d5ebdd;border-color:#355641}.subtle-button:hover{background:#1c3627}
+dialog{background:#0c1811;color:#e8f5ec;border:1px solid #365640;box-shadow:0 25px 100px #0009}dialog p,.modal-copy,.modal-list{color:#abc1b2}.modal-close{background:#1c3023;color:#dff5e6}.signup-form input:not([type=checkbox]),.editor input,.editor select{background:#07100a;color:#e6f5eb;border:1px solid #365640}.admin-warning,.integration,.editor{background:#0b1810;color:#c1d8c9;border-color:#2b4735}
+.mobile-cta{background:#0a1610f5;color:#dff4e6;border-color:#365640}.mobile-cta button{background:#9bf4b8;color:#082512}
 .hero{background:radial-gradient(ellipse at 85% 50%,#123723,#06120c 65%)}
 .hero .energy-scene{background:radial-gradient(ellipse at 80% 50%,#14553344,transparent 65%)}
 .rankings .firm-mark:before,.rankings .firm-mark:after,.hero .mini-brand:before,.hero .mini-brand:after{content:none!important}
 .rankings .firm-mark,.hero .mini-brand{flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#111915;border:1px solid #8bbaa73d;box-shadow:none}
 .rankings .firm-mark img,.hero .mini-brand img{position:static;width:30px;height:30px;object-fit:contain;border-radius:0;filter:none}
-.rankings .mark-instant{background:#fff}.rankings .mark-instant img{width:40px;height:36px}
+.rankings .mark-instant{background:#112319}.rankings .mark-instant img{width:40px;height:36px;filter:invert(1)}
 .hero .mini-brand img{width:24px;height:30px}.hero .mini-brand{background:#111915}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a58aff;outline-offset:4px}
 .tabs button,.subtle-button,.mobile-menu,.modal-close{min-height:44px}
 .button:active,.tabs button:active,.mobile-cta button:active{transform:scale(.97)}
-.trust-grid article:hover{background:#fff;box-shadow:0 18px 45px #29431b18}
+.trust-grid article:hover{background:#13291c;box-shadow:0 18px 45px #0004}
 @media(hover:hover) and (pointer:fine){.firm-row .button:hover{transform:translateY(-2px)}.trust-grid article{transition:transform .25s,box-shadow .25s}}
 @media(hover:none){.firm-row:hover{transform:none!important}.hero-art:hover .feature-card{transform:rotate(-3deg)}.firm-row:hover .firm-mark{transform:none}.button:hover{transform:none}.firm-row:active{background:#1a2b20}}
 @media(max-width:760px){
- header{gap:12px;padding:12px 20px}header .logo{width:165px}header .mobile-menu{min-width:44px;color:#26371f;border-radius:8px}
- header nav.open{background:#fff;box-shadow:0 22px 35px #0002;border-bottom:1px solid #dfe8d9}header nav a{min-height:48px;display:flex;align-items:center}
+ header{gap:12px;padding:12px 20px}header .logo{width:165px}header .mobile-menu{min-width:44px;color:#d9efdf;border-radius:8px;background:#112219}
+ header nav.open{background:#0a1610;box-shadow:0 22px 35px #0005;border-bottom:1px solid #365640}header nav a{min-height:48px;display:flex;align-items:center}
  .hero{overflow:hidden}.hero h1{font-size:clamp(39px,11vw,49px)}.hero-actions{gap:18px;flex-wrap:wrap}.hero-actions .button{min-height:52px}.hero-actions .text-link{min-height:44px}
  .hero-notes{flex-wrap:wrap;gap:10px 16px}.hero-art{min-width:0}.hero .floating-tag{max-width:85%;font-size:10px}
  .rankings .tabs{width:100%;display:flex}.rankings .tabs button{min-height:48px;flex:1;padding:12px 7px;font-size:12px;white-space:nowrap}
