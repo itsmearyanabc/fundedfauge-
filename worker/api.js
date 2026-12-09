@@ -96,6 +96,50 @@ async function signIn(req, env, origin) {
 }
 const login=()=>json({error:'Administrator sign-in required'},401);
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+class RequestError extends Error {
+ constructor(message, status = 400) { super(message); this.status = status; }
+}
+// Parse a bounded JSON body; malformed input is a client error, not a 500.
+async function readJson(req, limit) {
+ if (!req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) throw new RequestError('Send the data as JSON.', 415);
+ if (Number(req.headers.get('Content-Length')) > limit) throw new RequestError('The submission is too large.', 413);
+ const text = await req.text();
+ if (text.length > limit) throw new RequestError('The submission is too large.', 413);
+ try { return JSON.parse(text); } catch { throw new RequestError('The submission is not valid JSON.'); }
+}
+const isRecord = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const httpsUrl = value => {
+ if (typeof value !== 'string' || value.length > 2048) return false;
+ try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
+};
+const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value);
+const controlChars = /[\u0000-\u001f\u007f]/;
+const firmFields = ['id','name','mark','order','featured','url','description','offer','code','offerUrl','expires'];
+// Whitelist and validate one catalog entry; unknown fields are dropped.
+function cleanFirm(f, ids) {
+ if (!isRecord(f)) throw new RequestError('Invalid firm fields');
+ const label = typeof f.name === 'string' && f.name.trim() ? f.name.trim().slice(0, 100) : 'A firm';
+ const fail = message => { throw new RequestError(`${label}: ${message}`); };
+ if (typeof f.id !== 'string' || !/^[a-z0-9-]{1,60}$/.test(f.id) || ids.has(f.id)) fail('invalid or duplicate ID.');
+ if (typeof f.name !== 'string' || !f.name.trim() || f.name.length > 100) fail('enter a name of up to 100 characters.');
+ if (typeof (f.description ?? '') !== 'string' || (f.description ?? '').length > 2000) fail('description must be 2,000 characters or fewer.');
+ if (!Number.isInteger(f.order) || f.order < 1 || f.order > 999) fail('editorial rank must be a whole number from 1 to 999.');
+ for (const field of ['url','offerUrl']) if (f[field] && !httpsUrl(f[field])) fail('use HTTPS partner links.');
+ for (const [field, max] of [['code',80],['offer',300],['mark',8]]) {
+  if (f[field] != null && (typeof f[field] !== 'string' || f[field].length > max)) fail(`${field} must be ${max} characters or fewer.`);
+ }
+ if (f.expires && (typeof f.expires !== 'string' || !isDay(f.expires))) fail('offer expiry must be a date in YYYY-MM-DD format.');
+ if (f.featured != null && typeof f.featured !== 'boolean') fail('featured must be true or false.');
+ ids.add(f.id);
+ const clean = {};
+ for (const field of firmFields) if (f[field] !== undefined) clean[field] = typeof f[field] === 'string' && field !== 'description' ? f[field].trim() : f[field];
+ return clean;
+}
+const assetCache = new Map();
+const assetBytes = key => {
+ if (!assetCache.has(key)) assetCache.set(key, Uint8Array.from(atob(assets[key].data), c => c.charCodeAt(0)));
+ return assetCache.get(key);
+};
 export default {
 async scheduled(_event, env) {
  if (env.PAYOUT_FEED_URL) await refreshPayoutFeed(env);
@@ -135,32 +179,85 @@ if (u.pathname === '/admin/logout') {
  if (token && configured(env) && env.DB) await env.DB.prepare('DELETE FROM catalog WHERE id = ?').bind(await sessionKey(token, env)).run();
  return adminRedirect(sessionCookie('', 0));
 }
-if(u.pathname==='/api/popup'){
- if(req.method==='GET'){const r=await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('popup').first();return json(r?JSON.parse(r.payload):{enabled:false})}
- if(req.method!=='PUT')return json({error:'Method not allowed'},405);
- if(!await authorized(req,env))return login();
- if(req.headers.get('Origin')!==u.origin)return json({error:'Invalid origin'},403);
- const p=await req.json();if(!['community','signup'].includes(p.type)||typeof p.title!=='string'||p.title.length>120||typeof p.message!=='string'||p.message.length>500)return json({error:'Invalid popup'},400);
- if(p.type==='community'){const url=new URL(p.url);if(url.protocol!=='https:'||url.username||url.password)return json({error:'Use an HTTPS community URL'},400)}
- const clean={enabled:!!p.enabled,type:p.type,title:p.title,message:p.message,url:p.type==='community'?p.url:'',delay:6};
- await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('popup',JSON.stringify(clean),new Date().toISOString()).run();return json({ok:true})}
-if(u.pathname==='/api/leads'){
- if(req.method==='GET'){if(!await authorized(req,env))return login();const r=await env.DB.prepare('SELECT payload,updated_at FROM catalog WHERE id LIKE ? ORDER BY updated_at DESC LIMIT 500').bind('lead-%').all();return json(r.results)}
- if(req.method!=='POST')return json({error:'Method not allowed'},405);
- if(req.headers.get('Origin')!==u.origin)return json({error:'Invalid origin'},403);
- const p=await req.json();if(typeof p.name!=='string'||p.name.length<1||p.name.length>100||typeof p.email!=='string'||p.email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)||p.consent!==true||p.website)return json({error:'Check your details and consent'},400);
- const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p.email.toLowerCase())))).map(x=>x.toString(16).padStart(2,'0')).join('');
- await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING').bind('lead-'+hash,JSON.stringify({name:p.name,email:p.email,consent:true}),new Date().toISOString()).run();return json({ok:true})}
-if(u.pathname==='/api/catalog'){
-if(req.method==='GET'){const row=await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('main').first();return json(row?JSON.parse(row.payload):[])}
-if(req.method!=='PUT')return json({error:'Method not allowed'},405);
-if(!await authorized(req,env))return json({error:'Administrator access required'},403);
-if(req.headers.get('Origin')!==u.origin)return json({error:'Invalid origin'},403);
-const data=await req.json();if(!Array.isArray(data)||data.length>100) return json({error:'Invalid catalog'},400);
-const ids=new Set();for(const f of data){if(typeof f.id!=='string'||! /^[a-z0-9-]{1,60}$/.test(f.id)||ids.has(f.id)||typeof f.name!=='string'||!f.name.trim()||f.name.length>100||typeof f.description!=='string'||f.description.length>2000||!Number.isInteger(f.order)||f.order<1||f.order>999)return json({error:'Invalid firm fields'},400);ids.add(f.id);for(const field of ['url','offerUrl'])if(f[field]){const link=new URL(f[field]);if(link.protocol!=='https:'||link.username||link.password)return json({error:'Use HTTPS partner links'},400)}if((f.code||'').length>80||(f.offer||'').length>300)return json({error:'Offer too long'},400);if(f.expires&&isNaN(Date.parse(f.expires)))return json({error:'Invalid expiry'},400)}
-await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('main',JSON.stringify(data),new Date().toISOString()).run();return json({ok:true})}
-if(u.pathname==='/api/me')return json({admin:await authorized(req,env)});
+if (u.pathname === '/api/popup') {
+ if (req.method === 'GET') {
+  const r = await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('popup').first();
+  return json(r ? JSON.parse(r.payload) : {enabled:false});
+ }
+ if (req.method !== 'PUT') return json({error:'Method not allowed'},405);
+ if (!await authorized(req,env)) return login();
+ if (req.headers.get('Origin') !== u.origin) return json({error:'Invalid origin'},403);
+ const p = await readJson(req, 8192);
+ if (!isRecord(p) || !['community','signup'].includes(p.type) ||
+  typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120 ||
+  typeof p.message !== 'string' || p.message.length > 500) return json({error:'Enter a pop-up type, a title of up to 120 characters and a message of up to 500.'},400);
+ if (p.type === 'community' && !httpsUrl(p.url)) return json({error:'Use an HTTPS community URL'},400);
+ const clean = {enabled:p.enabled === true, type:p.type, title:p.title.trim(), message:p.message.trim(), url:p.type === 'community' ? p.url : '', delay:6};
+ await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('popup',JSON.stringify(clean),new Date().toISOString()).run();
+ return json({ok:true});
+}
+if (u.pathname === '/api/leads') {
+ if (req.method === 'GET') {
+  if (!await authorized(req,env)) return login();
+  const r = await env.DB.prepare('SELECT payload,updated_at FROM catalog WHERE id LIKE ? ORDER BY updated_at DESC LIMIT 500').bind('lead-%').all();
+  return json(r.results);
+ }
+ if (req.method !== 'POST') return json({error:'Method not allowed'},405);
+ if (req.headers.get('Origin') !== u.origin) return json({error:'Invalid origin'},403);
+ const p = await readJson(req, 4096);
+ const name = typeof p?.name === 'string' ? p.name.trim() : '';
+ const email = typeof p?.email === 'string' ? p.email.trim() : '';
+ if (!name || name.length > 100 || controlChars.test(name) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || p.consent !== true || p.website) {
+  return json({error:'Check your details and consent'},400);
+ }
+ // Only accept signups while the signup pop-up is live, so the endpoint cannot be used as an open mailing list.
+ const popupRow = await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('popup').first();
+ const popup = popupRow ? JSON.parse(popupRow.payload) : null;
+ if (!popup?.enabled || popup.type !== 'signup') return json({error:'Signups are currently closed.'},403);
+ if (env.ADMIN_LOGIN_LIMIT) {
+  const {success} = await env.ADMIN_LOGIN_LIMIT.limit({key:'fundedfauj-lead:' + (req.headers.get('CF-Connecting-IP') || 'unknown')});
+  if (!success) return json({error:'Too many attempts. Please wait a minute, then try again.'},429);
+ }
+ const hash = hex(await digest(email.toLowerCase()));
+ await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING').bind('lead-'+hash,JSON.stringify({name,email,consent:true}),new Date().toISOString()).run();
+ return json({ok:true});
+}
+if (u.pathname === '/api/catalog') {
+ if (req.method === 'GET') {
+  const row = await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('main').first();
+  return json(row ? JSON.parse(row.payload) : []);
+ }
+ if (req.method !== 'PUT') return json({error:'Method not allowed'},405);
+ if (!await authorized(req,env)) return json({error:'Administrator access required'},403);
+ if (req.headers.get('Origin') !== u.origin) return json({error:'Invalid origin'},403);
+ const data = await readJson(req, 262144);
+ if (!Array.isArray(data) || data.length > 100) return json({error:'Invalid catalog'},400);
+ const ids = new Set();
+ const clean = data.map(f => cleanFirm(f, ids));
+ await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('main',JSON.stringify(clean),new Date().toISOString()).run();
+ return json({ok:true});
+}
+if (u.pathname === '/api/me') return json({admin:await authorized(req,env)});
+if (u.pathname.startsWith('/api/')) return json({error:'Not found'},404);
+if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed',{status:405,headers:{Allow:'GET, HEAD'}});
 const isAdmin = u.pathname === '/admin' || u.pathname === '/admin/' || u.pathname === '/admin/index.html';
 if (isAdmin && !await authorized(req,env)) return loginPage(env);
-const key=isAdmin?'/admin/index.html':u.pathname==='/'?'/index.html':u.pathname;const a=assets[key];if(!a)return new Response('Not found',{status:404});return new Response(Uint8Array.from(atob(a.data),c=>c.charCodeAt(0)),{headers:isAdmin?adminHeaders:{'Content-Type':a.type,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'}})
-}catch(e){return json({error:'Unable to complete request. Check your data or retry.'},500)}}};
+const key = isAdmin ? '/admin/index.html' : u.pathname === '/' ? '/index.html' : u.pathname;
+const a = Object.hasOwn(assets,key) ? assets[key] : null;
+if (!a) return new Response('Not found',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+const html = a.type === 'text/html';
+const headers = isAdmin ? adminHeaders : {
+ 'Content-Type': html ? 'text/html; charset=utf-8' : a.type,
+ 'X-Content-Type-Options':'nosniff',
+ 'Referrer-Policy':'strict-origin-when-cross-origin',
+ // Asset URLs are not fingerprinted, so HTML, scripts and styles revalidate by ETag; only images are cached outright.
+ 'Cache-Control': a.type.startsWith('image/') ? 'public, max-age=86400' : 'no-cache',
+ ...(a.etag ? {ETag:a.etag} : {}),
+ ...(html ? {'X-Frame-Options':'DENY'} : {})
+};
+if (!isAdmin && a.etag && req.headers.get('If-None-Match') === a.etag) return new Response(null,{status:304,headers});
+return new Response(req.method === 'HEAD' ? null : assetBytes(key),{headers});
+}catch(e){
+ if (e instanceof RequestError) return json({error:e.message},e.status);
+ return json({error:'Unable to complete request. Check your data or retry.'},500);
+}}};

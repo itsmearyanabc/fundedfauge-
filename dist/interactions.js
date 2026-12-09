@@ -34,7 +34,7 @@
   document.querySelector('.ranking-columns').hidden=selected!=='recommended';
   document.querySelector('.filters select').hidden=selected!=='recommended';
   const note=document.querySelector('.rankings>.preview-note');
-  note.innerHTML=selected==='payouts'?'<span>PAYOUT SNAPSHOT</span> Tracked on-chain payouts · dated reporting period':selected==='sales'?'<span>SALES COVERAGE</span> Verified partner sales feeds are not connected.':'<span>EDITORIAL PICKS</span> Editorial rankings are curated by FundedFauj.';
+  note.innerHTML=selected==='payouts'?'<span>PAYOUT DATA</span> Tracked on-chain payouts · coverage and freshness shown below':selected==='sales'?'<span>SALES COVERAGE</span> Verified partner sales feeds are not connected.':'<span>EDITORIAL PICKS</span> Editorial rankings are curated by FundedFauj.';
  };
- document.querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',sync));sync();
+ document.addEventListener('fauj:sort',sync);sync();
 })();

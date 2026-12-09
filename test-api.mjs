@@ -113,3 +113,18 @@ const leads=await (await request('/api/leads','GET',undefined,true)).json();asse
 assert.equal((await request('/api/leads','POST',{...lead,website:'spam'})).status,400);
 assert.deepEqual(await (await request('/api/me','GET',undefined,true)).json(),{admin:true});
 console.log('PASS: popup persistence, unsafe community URL rejected, lead storage and deduplication, honeypot, authenticated identity');
+const raw=(path,method,body,auth=true)=>app.fetch(new Request(origin+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:cookie}:{})},body}),popupEnv);
+assert.equal((await raw('/api/catalog','PUT','{not json')).status,400);
+assert.equal((await raw('/api/catalog','PUT',JSON.stringify([{...item,url:'not a url'}]))).status,400);
+assert.equal((await raw('/api/catalog','PUT',JSON.stringify([{...item,url:{}}]))).status,400);
+assert.equal((await raw('/api/catalog','PUT',JSON.stringify([{...item,expires:'next week'}]))).status,400);
+assert.match((await (await raw('/api/catalog','PUT',JSON.stringify([{...item,order:0}]))).json()).error,/Test firm: editorial rank/);
+assert.equal((await raw('/api/catalog','PUT',JSON.stringify([{...item,expires:'2026-12-31',injected:'<script>'}]))).status,200);
+assert.deepEqual(JSON.parse(records.get('main').payload),[{...item,expires:'2026-12-31'}]);
+assert.equal((await raw('/api/popup','PUT',JSON.stringify({...popup,type:'community',url:'::::'}))).status,400);
+assert.equal((await raw('/api/popup','PUT','null')).status,400);
+assert.equal((await request('/api/popup','PUT',{...popup,enabled:false},true)).status,200);
+assert.equal((await request('/api/leads','POST',{...lead,email:'other@example.com'})).status,403);
+assert.equal((await app.fetch(new Request(origin+'/api/unknown'),popupEnv)).status,404);
+assert.equal((await app.fetch(new Request(origin+'/missing.js'),popupEnv)).status,404);
+console.log('PASS: malformed input returns 400, catalog fields whitelisted, expiry format, signups closed when pop-up is off, API 404');
