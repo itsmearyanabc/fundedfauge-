@@ -128,3 +128,6 @@ assert.equal((await request('/api/leads','POST',{...lead,email:'other@example.co
 assert.equal((await app.fetch(new Request(origin+'/api/unknown'),popupEnv)).status,404);
 assert.equal((await app.fetch(new Request(origin+'/missing.js'),popupEnv)).status,404);
 console.log('PASS: malformed input returns 400, catalog fields whitelisted, expiry format, signups closed when pop-up is off, API 404');
+assert.match(await (await app.fetch(new Request(origin+'/admin/login',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({id:'u',password:'p'})}),{...loginEnv,ADMIN_USER:'u',ADMIN_PASSWORD:'a'.repeat(11)})).text(),/not been configured/);
+assert.equal((await app.fetch(new Request(origin+'/admin/login',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({id:'u',password:'a'.repeat(12)})}),{...loginEnv,ADMIN_USER:'u',ADMIN_PASSWORD:'a'.repeat(12)})).status,303);
+console.log('PASS: admin password minimum is 12 characters');

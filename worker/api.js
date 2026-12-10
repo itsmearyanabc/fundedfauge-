@@ -1,6 +1,6 @@
 const sessionAge = 7200;
 const cookieName = '__Host-fauj-admin';
-const configured = env => Boolean(env.ADMIN_USER && env.ADMIN_PASSWORD?.length >= 24);
+const configured = env => Boolean(env.ADMIN_USER && env.ADMIN_PASSWORD?.length >= 12);
 const digest = async value => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 const sessionToken = req => req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-fauj-admin=([a-f0-9]{64})(?:;|$)/)?.[1];
