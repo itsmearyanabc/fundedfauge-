@@ -1,67 +1,72 @@
-# Cloudflare deployment
+# Deployment (Firebase)
 
-Production: https://fundedfauge.armedias007.workers.dev/
 Repository: https://github.com/itsmearyanabc/fundedfauge-
-Main branch author: Aryan Yadav <195598104+itsmearyanabc@users.noreply.github.com>.
 
-`wrangler.jsonc` deploys `dist/server/index.js` and binds the production D1 database as `DB`. Wrangler runs `node build.mjs` first. Do not deploy the dist directory as static-only assets: that bypasses backend routes. The dashboard Git build uses `npx wrangler deploy` from the repo root.
+The site is static files on **Firebase Hosting**, with **Firebase Auth** (Google) and **Firestore**
+(region `asia-south1`, Mumbai). The security rules in `firestore.rules` are the whole backend.
+The old Cloudflare Worker (`worker/`, `wrangler.jsonc`) stays live until the cutover below.
 
-The `catalog` table is initialized using `drizzle/0000_catalog.sql`. Catalog, popup settings, and consented leads persist here. Seeds must use INSERT ... ON CONFLICT DO NOTHING to preserve edits.
+## One-time setup (owner)
 
-## Administrator setup
+1. **Firebase login:** run `npx firebase login` once and approve in the browser.
+2. **Project:** create a Firebase project (Spark plan, no card needed) and add a **Web app**.
+   Put its config in `.env.production`:
+   ```
+   VITE_FIREBASE_API_KEY=...
+   VITE_FIREBASE_AUTH_DOMAIN=<project>.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=<project>
+   VITE_FIREBASE_APP_ID=...
+   ```
+   These values are public by design (they identify the project; the rules protect the data).
+3. **Google sign-in:** Firebase console → Authentication → Sign-in method → enable **Google**.
+4. **Firestore:** create the database in **asia-south1 (Mumbai)**, production mode.
+5. **First admin and content:** import the old Cloudflare content and make the owner the first admin:
+   ```bash
+   npx wrangler d1 execute fundedfauj-production --remote --json \
+     --command "SELECT id, payload, updated_at FROM catalog WHERE id IN ('main','popup') OR id LIKE 'lead-%'" > d1-content.json
+   GOOGLE_APPLICATION_CREDENTIALS=service-account.json node scripts/migrate-d1.mjs d1-content.json --owner <owner's Google email>
+   ```
+   The service-account key comes from Project settings → Service accounts → Generate new private key.
+   **Never commit it.** Delete the local file when done.
+6. **Payouts job:** add the same key's JSON as the GitHub repository secret `FIREBASE_SERVICE_ACCOUNT`
+   (Settings → Secrets and variables → Actions). The workflow `.github/workflows/payouts.yml` then
+   refreshes `publicPayouts/latest` every 15 minutes. Until the secret exists it skips quietly.
 
-Set `ADMIN_USER` and a unique `ADMIN_PASSWORD` (at least 12 characters; longer and random is safer) as encrypted Worker runtime secrets. Existing values work with the new /admin form. Sessions last two hours, use HTTPS-only cookies, and are revoked on sign-out. Changing either secret invalidates existing sessions. The Worker sign-in limiter follows the Wrangler binding and counts five attempts per IP per 60 seconds at each Cloudflare location. Sign-in requires the limiter binding.
+## Deploy
 
-For an additional WAF rule once you connect a custom domain, match `http.request.uri.path eq "/admin/login" and http.request.method eq "POST"`, count by IP and choose Block with a threshold and timeout supported by your Cloudflare plan. The Worker binding also covers the workers.dev URL. [Cloudflare dashboard instructions](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/)
-
-For Turnstile, create a Managed widget in Cloudflare and allow `fundedfauge.armedias007.workers.dev` and any custom hostname where admin sign-in will run. Add its site key and secret as Worker runtime secrets named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`. Save both together. The form displays the widget when both are set, and the Worker verifies its token, hostname and action before accepting credentials. [Turnstile setup](https://developers.cloudflare.com/turnstile/get-started/)
-
-## Verification
-
-Run `node build.mjs` and `node test-api.mjs` (Node 22.5 or newer, for the built-in SQLite used by the trader tests).
-Verify live /api/catalog returns JSON, /admin shows the sign-in form before login, authenticated catalog edits persist, and popup settings survive reload. Test visitor popup after at least six seconds plus 25% page scroll (minimum 180px), submit a consented test lead, then inspect it from admin. Popup frequency is once per browser storage profile.
-
-## Data and visual scope
-
-The emerald background is decorative WebGL caustics, not financial or sales data. It pauses offscreen and in background tabs, with a static frame for reduced motion. No competitor video is copied.
-
-Payout table is a dated December 5, 2026 snapshot from https://payoutjunction.com/30d. It measures tracked on-chain payouts only, not total payouts or account sales. There is no live feed or verified public API. The visible outbound source button was removed; the source/date and coverage labels remain.
-
-Sales APIs can be integrated later through partner-approved APIs or affiliate transaction exports. Auto-applying a promo requires a partner-supported package/checkout URL; a stored code alone cannot force a discount on another website.
-## Payout feed
-
-Without a custom provider, the Worker indexes Propr's finalized Ethereum Payout Distributor events from block 25043281. Only reason 1 and canonical Ethereum USDC qualify. The bootstrap file contains contract-history totals and recent per-event timestamps and amounts. The scheduled Worker advances from the last finalized block every 15 minutes and keeps the previous snapshot on failure.
-
-Internal references: Propr's transparency dashboard, [verified proxy deployment](https://sourcify.dev/server/v2/contract/1/0x6e810d5c33a4355ce1b4107f5722787bfd7acf24?fields=deployment,proxyResolution) and [verified event ABI](https://sourcify.dev/server/v2/contract/1/0x838422BAF6D5975960EbC4A4F32ed98A68feDf7c?fields=abi). The public table reports coverage and freshness without linking to an upstream website. Coverage excludes payouts outside the tracked contract and token.
-
-The default feed also reads executed RiseUSD settlements on finalized Arbitrum One for the Tradeify and FundedNext company accounts. Their tracked history starts on November 1, 2026. A closed 15-minute bucket is the boundary for each rolling window. The account events identify executed settlements but do not identify recipient purpose, so the table labels them separately from Propr's trader-only events. Breakout is excluded because outbound USDC from its wallet does not distinguish trader payments from other disbursements.
-
-Set `PAYOUT_FEED_URL` as a Worker runtime secret pointing to an HTTPS endpoint that you are authorized to display without a public source link. If the endpoint needs bearer authentication, set `PAYOUT_FEED_TOKEN` as a runtime secret. A provider adapter can normalize its response to this format:
-
-```json
-{
-  "asOf": "2026-12-06T10:00:00Z",
-  "windows": {
-    "24h": [],
-    "7d": [],
-    "30d": [],
-    "all": []
-  }
-}
+```bash
+npm run test:rules   # must pass
+npm run deploy       # vite build + firebase deploy --only hosting,firestore
 ```
 
-Each row contains `id`, `name`, `markets` (futures, forex, crypto), `onChainProgram`, `total` (USD), `count`, `largest` (USD), and `latest` with ISO timestamp `at` and USD `amount`. An empty window means the provider actually observed no rows. Supply only confirmed payouts covered by the provider and calculate each window against `asOf`. The Worker refreshes every 15 minutes, retains the last valid response on failure, and exposes normalized data only through `/api/payouts`. The Worker validates the shape and time bounds. The authorized provider or independent indexer is responsible for verifying the underlying transactions and firm attribution.
+Rules and indexes deploy together with the site. A bad rules change is the one thing that can
+expose data, so never skip the rules tests.
 
-## Trader accounts (Google sign-in, purchases, support tickets)
+## Custom domain
 
-Traders sign in at `/signin` with Google, log the funded accounts they bought at `/dashboard`, upload receipts and raise support tickets. Admins review purchases, reply to tickets and manage traders from the `/admin` desk.
+Firebase console → Hosting → **Add custom domain**, then add the DNS records it shows at your
+domain registrar. SSL is issued automatically. Afterwards:
 
-Before deploying this feature:
+- Authentication → Settings → **Authorized domains**: make sure the domain is listed.
+- Optional, for in-app browsers that block popups: set `VITE_FIREBASE_AUTH_DOMAIN` to the custom
+  domain and add `https://<domain>/__/auth/handler` as an authorized redirect URI on the Google
+  OAuth client (Google Cloud console → APIs & Services → Credentials).
 
-1. **Google OAuth client.** In Google Cloud Console, configure the OAuth consent screen (External, app name FundedFauj), then create Credentials → OAuth client ID → Web application. Add the authorized redirect URI `https://fundedfauge.armedias007.workers.dev/auth/google/callback` (and the same path on any custom domain). Save the client ID and secret as Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them `/auth/google` shows a "not ready yet" page.
-2. **Receipts (optional, currently off).** R2 is not enabled on the account yet, so the `RECEIPTS` binding is commented out in `wrangler.jsonc` and the upload box is hidden. To turn receipts on: enable R2 in the Cloudflare dashboard (needs a payment method; there is a free tier), create a bucket named `fundedfauj-receipts`, then uncomment the binding and deploy. Adding the binding before the bucket exists makes every deploy fail.
-3. **Database.** No manual migration is needed: the Worker creates the trader tables (`users`, `user_sessions`, `purchases`, `tickets`, `ticket_messages`) on first use. `drizzle/0001_traders.sql` documents the same schema.
+## Cutover from Cloudflare
 
-Sessions last 30 days and only a SHA-256 hash of each session token is stored. Writes require a same-origin `Origin` header and are limited to 30 per minute per trader (`USER_WRITE_LIMIT`). Receipts are limited to 5 MB, accepted only as PNG, JPEG, WebP or PDF (checked by file content), and served only to their owner or an admin. Suspending a trader from the admin desk signs them out everywhere and blocks sign-in. The purchases CSV export guards against spreadsheet formula injection.
+Once the Firebase site is verified on the custom domain, replace the Worker with a 301 redirect to
+the new domain so old links keep working. Keep the D1 database (read-only) until the migration is
+confirmed, then it can be deleted.
 
-Tests: `node test-api.mjs` runs the original suite plus `test/traders.mjs`, which uses Node's built-in SQLite (`test/d1-shim.mjs`) to run the real SQL.
+## Costs
+
+Spark (free): Google sign-in, 50k Firestore reads / 20k writes per day, 10 GB hosting storage and
+360 MB/day hosting transfer. When traffic outgrows that, switch to **Blaze**: pay only for what is
+used, no monthly fee. Blaze is also needed to turn on receipt uploads (Cloud Storage).
+
+## Data scope
+
+The emerald background is decorative WebGL, not data. The payouts table measures tracked on-chain
+payouts only (Ethereum Propr payouts, Arbitrum Rise settlements), not total payouts or sales.
+Auto-applying a promo needs a partner-supported checkout URL; a stored code alone cannot force a
+discount on another website.

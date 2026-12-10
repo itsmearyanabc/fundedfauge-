@@ -70,7 +70,7 @@ export async function indexProprPayouts(previous) {
  return {block:head, asOf, all, recent:recent.filter(([timestamp]) => timestamp >= asOf - 30 * day)};
 }
 
-function proprSnapshot(state) {
+export function proprSnapshot(state) {
  const windows = {};
  for (const [period, duration] of Object.entries({'24h':day,'7d':7*day,'30d':30*day,all:Infinity})) {
   const summary = period === 'all' ? state.all : {total:0,count:0,largest:0};

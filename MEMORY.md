@@ -10,123 +10,107 @@ FundedFauj is a **marketing and affiliate site for prop firms** (FundedSquad, FX
 Markets, …). It does not sell accounts itself. Visitors compare firms, copy a FundedFauj promo
 code and buy on the firm's own site. The portal exists so FundedFauj can:
 
-1. **Know who bought through them** — traders register and log each funded account they bought
-   (firm, plan, size, how many, name and email used at checkout, order ID, promo code, price,
-   receipt).
-2. **Support those traders later** — traders raise tickets (payout problems, account access,
-   discounts, refunds, rules) that the FundedFauj team answers from the admin desk.
-3. **Control the marketing from one place** — which promo code goes with which platform, the
-   best-picks catalog and the homepage pop-up are all edited in `/admin`, no redeploy.
+1. **Know who bought through them.** Traders sign in with Google and log each funded account they
+   bought (firm, type, size, how many, name and email used at checkout, order ID, promo code, price).
+2. **Support those traders later.** Traders raise tickets (payouts, account access, discounts,
+   refunds, rules) that the FundedFauj team answers from the admin panel.
+3. **Run the marketing from one place.** Promo code per platform, best-picks catalog and pop-up
+   campaigns are all edited in `/admin`, live instantly, no redeploy.
 
-## Live system
+## Architecture (v2, Firebase — Dec 2026)
 
-| Thing | Value |
-| --- | --- |
-| Production URL | https://fundedfauge.armedias007.workers.dev |
-| Repo | github.com/itsmearyanabc/fundedfauge- (Cloudflare builds and deploys on every push to `main`) |
-| Hosting | One Cloudflare Worker serving pages, assets and the API |
-| Database | Cloudflare D1, binding `DB` |
-| Receipts | Cloudflare R2 bucket `fundedfauj-receipts`, binding `RECEIPTS` — **off for now**: R2 is not enabled on the account, binding commented out in `wrangler.jsonc`, upload box hidden |
-| Rate limits | `ADMIN_LOGIN_LIMIT` (admin sign-in), `USER_WRITE_LIMIT` (30 trader writes / min) |
-| Secrets | `ADMIN_USER`, `ADMIN_PASSWORD` (≥ 12 chars), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-
-Secrets are set by the owner in the Cloudflare dashboard. Never commit them and never type real
-production passwords on the owner's behalf.
-
-## Architecture
+Moved off Cloudflare Workers because `*.workers.dev` was routed to Paris from India
+(0.9–1.3 s per request, frequent timeouts). Firebase Hosting answers from India in ~0.1 s.
 
 ```
-Browser ──► Worker  (dist/server/index.js, built from worker/*.js)
-            ├─ /                      homepage (rankings, best picks, sign-in CTA, pop-up)
-            ├─ /signin                Google sign-in page
-            ├─ /dashboard             trader app        (cookie __Host-fauj-user, 30 days)
-            ├─ /admin                 editorial desk    (cookie __Host-fauj-admin, 2 hours)
-            ├─ /auth/google[/callback], /auth/logout     OAuth 2.0 + PKCE, server side
-            ├─ /api/user/*            trader API, every query scoped to the signed-in trader
-            ├─ /api/admin/*           admin API, requires the admin session
-            └─ /api/catalog, /api/popup, /api/leads, /api/payouts, /api/me
-D1 tables: catalog (firms, pop-up, leads, admin sessions, payout cache)
-           users, user_sessions, purchases, tickets, ticket_messages
-R2:        receipts/{userId}/{purchaseId}/{random}
+Browser ── Firebase Hosting (static: homepage, /signin, /app, /admin)
+   │
+   ├── Firebase Auth (Google only, traders and admins)
+   └── Firestore, asia-south1 (Mumbai) ── security rules ARE the backend (firestore.rules)
+
+GitHub Actions cron (every 15 min) ── scripts/index-payouts.mjs ── publicPayouts/latest
 ```
 
-- **No framework, no bundler.** Frontend is plain HTML/CSS/JS in `dist/`. `node build.mjs`
-  concatenates `worker/*.js` and embeds every page, script, style and image (base64 + ETag) into
-  `dist/server/index.js`. That generated file is committed and is what Cloudflare runs.
-- **Schema is self-applied.** `worker/schema.js` runs `CREATE TABLE IF NOT EXISTS` once per
-  isolate. `drizzle/0001_traders.sql` documents the same SQL. No manual migration step.
-- **Strict CSP** on `/dashboard`, `/signin` and `/admin`: `script-src 'self'`, so no inline
-  scripts or `onclick=` handlers. Put behaviour in the `.js` files.
+- **No server.** Every rule about who can read/write what lives in `firestore.rules` and is
+  tested in `test/rules.test.mjs`. Any data change must keep those tests green.
+- **Free Spark plan, no card.** Upgrade to Blaze (pay per use, no monthly fee) only when traffic
+  outgrows ~360 MB/day hosting transfer or 50k Firestore reads/day, or to enable receipt uploads
+  (Cloud Storage).
+- The homepage stays light: it reads Firestore with plain REST calls (`web/public/legacy/data.js`),
+  no Firebase SDK. Only `/app` and `/admin` load the SDK.
 
 ### Source map
 
-| File | Role |
+| Path | What |
 | --- | --- |
-| `worker/http.js` | Shared helpers: JSON responses, `RequestError`, body parsing, field validation, cookies, write rate limit |
-| `worker/schema.js` | Trader tables and `ensureSchema` |
-| `worker/auth-google.js` | Google OAuth start / callback, trader sessions, sign-out |
-| `worker/user-api.js` | Trader API: profile, purchases, receipts, tickets |
-| `worker/admin-api.js` | Admin API: overview funnel, traders, purchases, tickets, promo usage, CSV exports |
-| `worker/api.js` | Router, admin sign-in, catalog, pop-up, leads, static assets, security headers |
-| `worker/*-chain.js`, `worker/payout-feed.js` | On-chain payout indexers for the "Verified sales" tab |
-| `dist/index.html`, `dist/app.js`, `dist/interactions.js` | Homepage and visitor pop-up |
-| `dist/dashboard/`, `dist/dashboard.js` | Trader app |
-| `dist/admin/`, `dist/admin.js` | Admin desk |
-| `dist/ui.js`, `dist/dashboard.css` | Shared UI kit and design system for both apps |
-| `test-api.mjs`, `test/*.mjs` | Test suite (real SQL via Node's built-in SQLite) |
+| `web/index.html`, `web/public/legacy/*` | Homepage (original design) + `data.js` (Firestore REST) + `popups.js` (pop-up engine) |
+| `web/signin/`, `web/src/signin.js` | Google sign-in page |
+| `web/src/app/main.jsx` | Trader app: onboarding, accounts, 3-step add form, support threads, profile |
+| `web/src/admin/` | Admin app: `main.jsx` (shell, gate, Ctrl+K), `pages.jsx` (dashboard, users, purchases, funded accounts, tickets), `content.jsx` (pop-ups, promo codes, catalog, leads, team), `store.js`, `charts.jsx`, `table.jsx` |
+| `web/src/shared/` | Firebase init, session, UI kit, formatters, icons |
+| `web/src/styles/` | `base.css` (brand theme) + `app.css` (app components) |
+| `firestore.rules`, `firestore.indexes.json`, `firebase.json` | Backend rules, indexes, hosting headers/rewrites |
+| `scripts/` | `firestore-admin.mjs` (service-account REST client), `index-payouts.mjs`, `migrate-d1.mjs` |
+| `.github/workflows/payouts.yml` | Payouts refresh every 15 min (needs repo secret `FIREBASE_SERVICE_ACCOUNT`) |
+| `worker/`, `dist/`, `build.mjs`, `wrangler.jsonc` | **Old Cloudflare version.** Still live until cutover; then reduce to a 301 redirect. `worker/*-chain.mjs` are reused by the payouts job |
 
-## Data model (short)
+## Data model (Firestore)
 
-- **users** — Google identity (`google_sub`), email, name, avatar, phone/WhatsApp, country,
-  `status` active/blocked, `onboarded`, created / last login.
-- **purchases** — one entry per purchase: firm, plan, `account_type` instant/evaluation/other,
-  size, `quantity` (1–1000), checkout name + email, order ID, optional login ID (never a
-  password), promo code, price + currency USD/INR, date, notes, receipt, `status`
-  pending/verified/rejected, `admin_note`. Traders can edit/delete only while pending.
-- **tickets** + **ticket_messages** — category payout/account-access/promo-code/refund/rules/other,
-  status open/in_progress/awaiting_trader/resolved/closed, priority low/normal/high/urgent,
-  unread flags for each side.
-- **catalog** row `main` — the firm list, including each firm's promo `code`, `offer`,
-  `offerUrl` and `expires`. Row `popup` — pop-up content and display rules.
+| Collection | Notes |
+| --- | --- |
+| `users/{uid}` | Profile; `status` active/blocked (admin only); trader edits name/phone/country |
+| `purchases/{id}` | Trader creates as `pending`, edits/deletes only while pending; admin verifies/rejects + note |
+| `tickets/{id}/messages/{id}` | Support threads; unread flags both ways |
+| `events/{id}` | Append-only history per user — powers the user timeline and live activity feed |
+| `config/catalog` | Firms, order, promo code, offer, auto-apply link, expiry |
+| `popups/{id}`, `popupStats/{id}`, `leads/{id}` | Pop-up campaigns, +1-only counters, email leads |
+| `admins/{email}` | Who can open `/admin`; role owner/editor/support. Only owners manage the team |
+| `publicPayouts/latest`, `payoutIndex/*` | Public payouts table; private indexer state |
 
 ## The flow end to end
 
-1. Visitor lands on `/`, compares firms, copies a code. The pop-up (if live) and the bottom CTA
-   invite them to register.
-2. **Continue with Google** → `/auth/google` → Google → `/auth/google/callback` → account created
-   → `/dashboard#welcome`.
-3. Onboarding asks which firm they bought from and opens the **Add account** form with the
-   firm's promo code pre-filled.
-4. Entry is saved as **pending**. Admin sees it in **Overview** and **Purchases**, opens the
-   receipt, checks it against the firm's affiliate report and marks it **verified** or
-   **rejected** with a note. The trader sees the new status and the note.
-5. When something goes wrong, the trader opens a **ticket** (optionally linked to an account).
-   Admin replies from **Tickets**; the trader gets an unread badge and replies in the thread.
-6. Admin watches the funnel (sign-ups → buyers → verified accounts, codes and platforms) and
-   adjusts **Promo codes**, **Catalog** and **Pop-up** whenever offers change.
+1. Visitor lands on the homepage, compares firms, copies a code; pop-ups invite them to register.
+2. **Sign in with Google** → profile + `signed_up` event created automatically → onboarding asks
+   which firm they bought from.
+3. Trader logs the purchase (3 steps, promo code pre-filled from the catalog). Saved as pending.
+4. Admin sees it on the Dashboard and in Purchases, checks the firm's affiliate report,
+   verifies or rejects with a note (bulk actions available). Trader sees it **live**.
+5. Trader opens a ticket (optionally linked to an account); admin replies from the Tickets inbox
+   (canned replies, status, priority, assignee); trader sees it live with an unread badge.
+6. Admin watches charts (sign-ups, purchases by status, top firms, account types, funnel, codes)
+   and adjusts promo codes, catalog and pop-ups.
 
 ## Decisions already made (don't re-ask)
 
-- Google is the **only** trader sign-in method. No trader passwords.
-- Receipt upload is **optional**: PNG, JPEG, WebP or PDF, ≤ 5 MB, checked by file content.
-- **No email notifications yet.** Unread badges in the apps instead. Adding email later needs a
-  provider (e.g. Resend) and its API key as a secret.
-- Admin password minimum is 12 characters (lowered from 24 at the owner's request).
-- Push to `main` = production deploy. Work on a branch and ask before merging.
+- Hosting: **Firebase** (owner's choice for speed in India + pay-per-use pricing).
+- Google is the **only** sign-in method, for traders **and admins**. Admin access = email listed
+  in `admins/`. No passwords anywhere.
+- Receipt upload stays **off** until the project is on Blaze (Cloud Storage needs it).
+- **No email notifications yet.** In-app unread badges instead.
+- The owner will connect **their own domain** to Firebase Hosting.
+- Work on a branch and ask before merging to `main` / deploying.
 
 ## Working on it
 
+Tooling on the owner's Mac: Node at `~/.local/node-v26.15.0-darwin-arm64/bin`, Java 21 (for the
+Firestore emulator) at `~/.local/jdk21/Contents/Home`.
+
 ```bash
-node build.mjs        # rebuild dist/server/index.js after any change in worker/ or dist/
-node test-api.mjs     # full test suite; needs Node 22.5+ for node:sqlite
+npm run emulators     # local Auth + Firestore + Hosting emulators
+npm run dev           # Vite dev server (pages live at /app/ and /admin/ with trailing slash in dev)
+npm run test:rules    # security-rules tests on the emulator — must pass before any deploy
+npm run build         # production build into build/
+npm run deploy        # build + firebase deploy (hosting, rules, indexes)
 ```
 
-Always rebuild before committing: the committed `dist/server/index.js` is what deploys.
+Local config goes in `.env.development.local` (git-ignored). Production config (the public
+Firebase web config) goes in `.env.production`.
 
 ## Known gaps / ideas
 
 - Email alerts for ticket replies and purchase decisions.
-- On a brand-new database the best-picks list is empty until an admin saves the catalog once.
+- Redirect sign-in (used only when the Google popup is blocked, e.g. Instagram's in-app browser)
+  needs `authDomain` set to the site's own domain once the custom domain is connected.
 - Footer copy says "no active referral codes" while promo codes are shown; FAQ still calls the
   site a "design preview". Content for the owner to update.
 - `README.md` still describes the early prototype.

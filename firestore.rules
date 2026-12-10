@@ -1,0 +1,181 @@
+rules_version = '2';
+
+// FundedFauj security rules. There is no server: these rules ARE the backend.
+// Traders only ever touch their own documents; admins are emails listed in /admins.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function email() { return request.auth.token.email; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function adminDoc() { return /databases/$(database)/documents/admins/$(email()); }
+    function isAdmin() { return verified() && exists(adminDoc()); }
+    function isOwnerAdmin() { return isAdmin() && get(adminDoc()).data.role == 'owner'; }
+    function userDoc() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function isActiveTrader() { return signedIn() && get(userDoc()).data.status == 'active'; }
+    function data() { return request.resource.data; }
+    function changed() { return data().diff(resource.data).affectedKeys(); }
+
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optStr(v, max) { return v == null || str(v, 0, max); }
+    function optNum(v, max) { return v == null || ((v is int || v is float) && v >= 0 && v <= max); }
+    function emailLike(v) { return v is string && v.size() <= 254 && v.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'); }
+    function phoneLike(v) { return v == '' || (v is string && v.matches('^[+0-9 ()-]{6,30}$')); }
+
+    // ---------- admins ----------
+    match /admins/{adminEmail} {
+      allow get: if verified() && (email() == adminEmail || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isOwnerAdmin()
+        && data().keys().hasOnly(['role', 'name', 'addedBy', 'addedAt'])
+        && data().role in ['owner', 'editor', 'support'];
+      allow delete: if isOwnerAdmin() && adminEmail != email();
+    }
+
+    // ---------- traders ----------
+    match /users/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if verified() && request.auth.uid == uid
+        && data().keys().hasOnly(['name', 'email', 'photo', 'phone', 'country', 'status', 'onboarded', 'createdAt', 'lastSeenAt'])
+        && str(data().name, 0, 100) && data().email == email()
+        && optStr(data().photo, 500) && phoneLike(data().phone) && str(data().country, 0, 60)
+        && data().status == 'active' && data().onboarded == false
+        && data().createdAt == request.time && data().lastSeenAt == request.time;
+
+      // Traders edit their own profile fields; they can never change status, email or join date.
+      allow update: if signedIn() && request.auth.uid == uid && resource.data.status == 'active'
+        && changed().hasOnly(['name', 'photo', 'phone', 'country', 'onboarded', 'lastSeenAt'])
+        && str(data().name, 0, 100) && optStr(data().photo, 500) && phoneLike(data().phone)
+        && str(data().country, 0, 60) && data().onboarded is bool
+        && (!('lastSeenAt' in changed()) || data().lastSeenAt == request.time);
+
+      // Admins can suspend/restore and keep private notes and tags.
+      allow update: if isAdmin()
+        && changed().hasOnly(['status', 'adminNote', 'tags'])
+        && data().status in ['active', 'blocked'] && optStr(data().get('adminNote', null), 2000);
+    }
+
+    // ---------- purchases ----------
+    function validPurchase(d) {
+      return d.keys().hasOnly(['uid', 'firmId', 'firmName', 'plan', 'accountType', 'accountSize', 'quantity',
+          'buyerName', 'buyerEmail', 'orderId', 'loginId', 'promoCode', 'price', 'currency', 'purchasedAt',
+          'notes', 'status', 'adminNote', 'createdAt', 'updatedAt', 'userName', 'userEmail'])
+        && str(d.firmId, 1, 60) && str(d.firmName, 1, 120) && str(d.plan, 0, 120)
+        && d.accountType in ['instant', 'evaluation', 'other']
+        && optNum(d.accountSize, 10000000) && optNum(d.price, 10000000)
+        && d.quantity is int && d.quantity >= 1 && d.quantity <= 1000
+        && str(d.buyerName, 1, 120) && emailLike(d.buyerEmail)
+        && str(d.orderId, 0, 120) && str(d.loginId, 0, 120) && str(d.promoCode, 0, 40)
+        && d.currency in ['USD', 'INR']
+        && d.purchasedAt is timestamp && d.purchasedAt >= timestamp.date(2020, 1, 1)
+        && d.purchasedAt <= request.time + duration.value(1, 'd')
+        && str(d.notes, 0, 1000) && str(d.userName, 0, 100) && str(d.userEmail, 0, 254);
+    }
+    match /purchases/{id} {
+      allow get: if (signedIn() && resource.data.uid == request.auth.uid) || isAdmin();
+      allow list: if (signedIn() && resource.data.uid == request.auth.uid) || isAdmin();
+
+      allow create: if isActiveTrader() && data().uid == request.auth.uid && validPurchase(data())
+        && data().status == 'pending' && data().adminNote == ''
+        && data().createdAt == request.time && data().updatedAt == request.time;
+
+      // Traders can edit or delete only while the entry is still pending review.
+      allow update: if isActiveTrader() && resource.data.uid == request.auth.uid
+        && resource.data.status == 'pending' && validPurchase(data())
+        && !changed().hasAny(['uid', 'status', 'adminNote', 'createdAt'])
+        && data().updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'pending';
+
+      allow update: if isAdmin()
+        && changed().hasOnly(['status', 'adminNote', 'updatedAt', 'reviewedBy'])
+        && data().status in ['pending', 'verified', 'rejected']
+        && str(data().adminNote, 0, 1000) && data().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- support tickets ----------
+    match /tickets/{id} {
+      allow get, list: if (signedIn() && resource.data.uid == request.auth.uid) || isAdmin();
+
+      allow create: if isActiveTrader() && data().uid == request.auth.uid
+        && data().keys().hasOnly(['uid', 'userName', 'userEmail', 'purchaseId', 'purchaseLabel', 'category', 'subject',
+            'status', 'priority', 'assignee', 'lastReplyBy', 'userUnread', 'adminUnread', 'createdAt', 'updatedAt'])
+        && data().category in ['payout', 'account-access', 'promo-code', 'refund', 'rules', 'other']
+        && str(data().subject, 3, 140) && optStr(data().purchaseId, 60) && str(data().purchaseLabel, 0, 160)
+        && data().status == 'open' && data().priority == 'normal' && data().assignee == ''
+        && data().lastReplyBy == 'trader' && data().userUnread == false && data().adminUnread == true
+        && data().createdAt == request.time && data().updatedAt == request.time;
+
+      // Traders reply (reopens), mark read, or close their own ticket.
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && changed().hasOnly(['status', 'lastReplyBy', 'userUnread', 'adminUnread', 'updatedAt'])
+        && data().status in ['open', 'closed', resource.data.status]
+        && data().userUnread == false
+        && data().lastReplyBy in ['trader', resource.data.lastReplyBy]
+        && (!('updatedAt' in changed()) || data().updatedAt == request.time);
+
+      allow update: if isAdmin()
+        && changed().hasOnly(['status', 'priority', 'assignee', 'lastReplyBy', 'userUnread', 'adminUnread', 'updatedAt'])
+        && data().status in ['open', 'in_progress', 'awaiting_trader', 'resolved', 'closed']
+        && data().priority in ['low', 'normal', 'high', 'urgent'];
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        function ticket() { return getAfter(/databases/$(database)/documents/tickets/$(id)).data; }
+        allow read: if (signedIn() && get(/databases/$(database)/documents/tickets/$(id)).data.uid == request.auth.uid) || isAdmin();
+        allow create: if data().keys().hasOnly(['author', 'authorName', 'body', 'createdAt'])
+          && str(data().body, 1, 4000) && str(data().authorName, 0, 100) && data().createdAt == request.time
+          && ((signedIn() && ticket().uid == request.auth.uid && data().author == 'trader' && isActiveTrader())
+              || (isAdmin() && data().author == 'admin'));
+      }
+    }
+
+    // ---------- activity history (append-only) ----------
+    match /events/{id} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if data().keys().hasOnly(['uid', 'type', 'actor', 'label', 'ref', 'at'])
+        && str(data().label, 0, 200) && optStr(data().ref, 80) && data().at == request.time
+        && ((signedIn() && data().uid == request.auth.uid && data().actor == 'trader'
+              && data().type in ['signed_up', 'onboarded', 'profile_updated', 'purchase_logged', 'purchase_edited',
+                                 'purchase_deleted', 'ticket_opened', 'ticket_replied', 'ticket_closed'])
+            || (isAdmin() && data().actor == 'admin' && str(data().uid, 1, 128)
+              && data().type in ['purchase_verified', 'purchase_rejected', 'purchase_reopened', 'ticket_replied',
+                                 'ticket_status', 'user_suspended', 'user_restored', 'note_added']));
+    }
+
+    // ---------- public site content ----------
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /popups/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Anonymous visitors may only add 1 to one counter at a time.
+    match /popupStats/{id} {
+      function counters() { return ['views', 'clicks', 'conversions']; }
+      function bumped(field) { return data()[field] == resource.data.get(field, 0) + 1; }
+      allow read: if isAdmin();
+      allow create: if data().keys().hasOnly(counters()) && data().keys().size() == 1
+        && data()[data().keys()[0]] == 1;
+      allow update: if changed().size() == 1 && data().keys().hasOnly(counters())
+        && (('views' in changed() && bumped('views')) || ('clicks' in changed() && bumped('clicks'))
+            || ('conversions' in changed() && bumped('conversions')));
+      allow delete: if isAdmin();
+    }
+    match /leads/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if data().keys().hasOnly(['name', 'email', 'consent', 'popupId', 'createdAt'])
+        && str(data().name, 1, 100) && emailLike(data().email) && data().consent == true
+        && str(data().popupId, 0, 60) && data().createdAt == request.time;
+    }
+    // Written by the GitHub Actions payout indexer (service account, bypasses rules).
+    match /publicPayouts/{doc} {
+      allow read: if true;
+    }
+  }
+}

@@ -1,0 +1,159 @@
+// Firestore security-rules tests. Run: npm run test:rules (starts the emulator).
+import {test, before, after, beforeEach} from 'node:test';
+import fs from 'node:fs';
+import {initializeTestEnvironment, assertSucceeds, assertFails} from '@firebase/rules-unit-testing';
+import {doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, getDocs, writeBatch, serverTimestamp, Timestamp, increment} from 'firebase/firestore';
+
+let env;
+const OWNER = 'owner@example.com';
+const trader = (uid = 'alice', email = uid + '@example.com') => env.authenticatedContext(uid, {email, email_verified: true}).firestore();
+const admin = () => env.authenticatedContext('admin-uid', {email: OWNER, email_verified: true}).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+const seed = fn => env.withSecurityRulesDisabled(ctx => fn(ctx.firestore()));
+
+const profile = (email, extra = {}) => ({name: 'Alice', email, photo: null, phone: '', country: '', status: 'active', onboarded: false, createdAt: serverTimestamp(), lastSeenAt: serverTimestamp(), ...extra});
+const purchase = (uid, extra = {}) => ({uid, firmId: 'squad', firmName: 'FundedSquad', plan: '', accountType: 'instant', accountSize: 100000, quantity: 3,
+ buyerName: 'Alice', buyerEmail: 'alice@example.com', orderId: 'FS-1', loginId: '', promoCode: 'WEBHUB', price: 549, currency: 'USD',
+ purchasedAt: Timestamp.fromDate(new Date(Date.now() - 86400000)), notes: '', status: 'pending', adminNote: '', userName: 'Alice', userEmail: 'alice@example.com',
+ createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra});
+const ticket = (uid, extra = {}) => ({uid, userName: 'Alice', userEmail: 'alice@example.com', purchaseId: null, purchaseLabel: '', category: 'payout', subject: 'Payout late',
+ status: 'open', priority: 'normal', assignee: '', lastReplyBy: 'trader', userUnread: false, adminUnread: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra});
+
+before(async () => {
+ env = await initializeTestEnvironment({projectId: 'demo-fundedfauj', firestore: {rules: fs.readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080}});
+});
+after(() => env?.cleanup());
+beforeEach(async () => {
+ await env.clearFirestore();
+ await seed(async db => {
+  await setDoc(doc(db, 'admins', OWNER), {role: 'owner', name: 'Owner', addedBy: 'setup', addedAt: new Date()});
+  await setDoc(doc(db, 'users', 'alice'), {...profile('alice@example.com'), createdAt: new Date(), lastSeenAt: new Date()});
+  await setDoc(doc(db, 'users', 'bob'), {...profile('bob@example.com', {name: 'Bob'}), createdAt: new Date(), lastSeenAt: new Date()});
+ });
+});
+
+test('traders create only their own profile, with safe defaults', async () => {
+ const db = trader('carol');
+ await assertSucceeds(setDoc(doc(db, 'users', 'carol'), profile('carol@example.com')));
+ await assertFails(setDoc(doc(trader('dave'), 'users', 'dave'), profile('dave@example.com', {status: 'blocked'})));
+ await assertFails(setDoc(doc(trader('erin'), 'users', 'erin'), profile('someone-else@example.com')));
+ await assertFails(setDoc(doc(trader('frank'), 'users', 'carol2'), profile('frank@example.com')));
+ const unverified = env.authenticatedContext('gil', {email: 'gil@example.com', email_verified: false}).firestore();
+ await assertFails(setDoc(doc(unverified, 'users', 'gil'), profile('gil@example.com')));
+});
+
+test('traders can edit their profile but never status or email', async () => {
+ const db = trader();
+ await assertSucceeds(updateDoc(doc(db, 'users', 'alice'), {phone: '+91 98765 43210', country: 'India', onboarded: true}));
+ await assertFails(updateDoc(doc(db, 'users', 'alice'), {status: 'active', email: 'x@example.com'}));
+ await assertFails(updateDoc(doc(db, 'users', 'alice'), {phone: 'call me'}));
+ await assertFails(updateDoc(doc(db, 'users', 'bob'), {name: 'hacked'}));
+ await assertFails(getDoc(doc(db, 'users', 'bob')));
+ await assertFails(getDocs(collection(db, 'users')));
+});
+
+test('admins see everyone and can suspend; suspended traders are locked out', async () => {
+ await assertSucceeds(getDocs(collection(admin(), 'users')));
+ await assertSucceeds(updateDoc(doc(admin(), 'users', 'alice'), {status: 'blocked', adminNote: 'fraud check'}));
+ await assertFails(addDoc(collection(trader(), 'purchases'), purchase('alice')));
+ await assertFails(updateDoc(doc(trader(), 'users', 'alice'), {name: 'back again'}));
+ const notAdmin = env.authenticatedContext('x', {email: 'random@example.com', email_verified: true}).firestore();
+ await assertFails(getDocs(collection(notAdmin, 'users')));
+ const fakeAdmin = env.authenticatedContext('y', {email: OWNER, email_verified: false}).firestore();
+ await assertFails(getDocs(collection(fakeAdmin, 'users')));
+});
+
+test('purchases: validated create, owner isolation, pending-only edits', async () => {
+ const db = trader();
+ const ref = doc(collection(db, 'purchases'));
+ await assertSucceeds(setDoc(ref, purchase('alice')));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('bob')));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('alice', {status: 'verified'})));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('alice', {quantity: 0})));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('alice', {quantity: 1001})));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('alice', {buyerEmail: 'not-an-email'})));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('alice', {purchasedAt: Timestamp.fromDate(new Date(Date.now() + 5 * 86400000))})));
+ await assertFails(addDoc(collection(db, 'purchases'), purchase('alice', {password: 'secret'})));
+ await assertSucceeds(getDocs(query(collection(db, 'purchases'), where('uid', '==', 'alice'))));
+ await assertFails(getDocs(collection(db, 'purchases')));
+ await assertFails(getDoc(doc(trader('bob'), 'purchases', ref.id)));
+ await assertSucceeds(updateDoc(ref, {quantity: 4, updatedAt: serverTimestamp()}));
+ await assertFails(updateDoc(ref, {status: 'verified', updatedAt: serverTimestamp()}));
+ // Admin verifies → trader can no longer edit or delete.
+ await assertSucceeds(updateDoc(doc(admin(), 'purchases', ref.id), {status: 'verified', adminNote: 'Matched affiliate report', updatedAt: serverTimestamp(), reviewedBy: OWNER}));
+ await assertFails(updateDoc(ref, {quantity: 5, updatedAt: serverTimestamp()}));
+ await assertFails(deleteDoc(ref));
+ await assertFails(updateDoc(doc(admin(), 'purchases', ref.id), {quantity: 99, updatedAt: serverTimestamp()}));
+});
+
+test('tickets and messages: owner and admin only, replies flow both ways', async () => {
+ const db = trader();
+ const batch = writeBatch(db);
+ const ref = doc(collection(db, 'tickets'));
+ batch.set(ref, ticket('alice'));
+ batch.set(doc(collection(db, 'tickets', ref.id, 'messages')), {author: 'trader', authorName: 'Alice', body: 'Help please', createdAt: serverTimestamp()});
+ await assertSucceeds(batch.commit());
+ await assertFails(addDoc(collection(db, 'tickets'), ticket('alice', {status: 'resolved'})));
+ await assertFails(addDoc(collection(db, 'tickets'), ticket('alice', {category: 'spam'})));
+ await assertFails(getDocs(collection(trader('bob'), 'tickets', ref.id, 'messages')));
+ await assertFails(addDoc(collection(trader('bob'), 'tickets', ref.id, 'messages'), {author: 'trader', authorName: 'Bob', body: 'hi', createdAt: serverTimestamp()}));
+ await assertFails(addDoc(collection(db, 'tickets', ref.id, 'messages'), {author: 'admin', authorName: 'Fake', body: 'resolved!', createdAt: serverTimestamp()}));
+ await assertSucceeds(addDoc(collection(admin(), 'tickets', ref.id, 'messages'), {author: 'admin', authorName: 'Support', body: 'On it', createdAt: serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(admin(), 'tickets', ref.id), {status: 'awaiting_trader', priority: 'high', userUnread: true, adminUnread: false, lastReplyBy: 'admin', updatedAt: serverTimestamp()}));
+ await assertSucceeds(updateDoc(ref, {userUnread: false}));
+ await assertFails(updateDoc(ref, {priority: 'urgent'}));
+ await assertFails(updateDoc(ref, {status: 'resolved'}));
+ await assertSucceeds(updateDoc(ref, {status: 'closed', updatedAt: serverTimestamp()}));
+});
+
+test('activity events: own trader events only, admins write admin events', async () => {
+ const ev = (uid, type, actor) => ({uid, type, actor, label: 'x', ref: null, at: serverTimestamp()});
+ await assertSucceeds(addDoc(collection(trader(), 'events'), ev('alice', 'purchase_logged', 'trader')));
+ await assertFails(addDoc(collection(trader(), 'events'), ev('bob', 'purchase_logged', 'trader')));
+ await assertFails(addDoc(collection(trader(), 'events'), ev('alice', 'purchase_verified', 'trader')));
+ await assertFails(addDoc(collection(trader(), 'events'), ev('alice', 'purchase_verified', 'admin')));
+ await assertSucceeds(addDoc(collection(admin(), 'events'), ev('alice', 'purchase_verified', 'admin')));
+ await assertSucceeds(getDocs(query(collection(trader(), 'events'), where('uid', '==', 'alice'))));
+ await assertFails(getDocs(collection(trader(), 'events')));
+});
+
+test('public content: anyone reads, only admins write', async () => {
+ await assertSucceeds(getDoc(doc(anon(), 'config', 'catalog')));
+ await assertSucceeds(getDocs(collection(anon(), 'popups')));
+ await assertFails(setDoc(doc(anon(), 'config', 'catalog'), {firms: []}));
+ await assertFails(setDoc(doc(trader(), 'popups', 'p1'), {title: 'x'}));
+ await assertSucceeds(setDoc(doc(admin(), 'config', 'catalog'), {firms: [{id: 'squad', name: 'FundedSquad', code: 'WEBHUB'}]}));
+ await assertSucceeds(setDoc(doc(admin(), 'popups', 'p1'), {title: 'Hi', active: true}));
+ await assertSucceeds(getDoc(doc(anon(), 'publicPayouts', 'latest')));
+ await assertFails(setDoc(doc(anon(), 'publicPayouts', 'latest'), {snapshot: {}}));
+ await assertFails(getDoc(doc(anon(), 'payoutIndex', 'rise')));
+ await assertFails(getDoc(doc(admin(), 'payoutIndex', 'rise')));
+});
+
+test('leads and pop-up stats: tightly validated anonymous writes', async () => {
+ const lead = extra => ({name: 'Visitor', email: 'v@example.com', consent: true, popupId: 'p1', createdAt: serverTimestamp(), ...extra});
+ await assertSucceeds(addDoc(collection(anon(), 'leads'), lead()));
+ await assertFails(addDoc(collection(anon(), 'leads'), lead({consent: false})));
+ await assertFails(addDoc(collection(anon(), 'leads'), lead({email: 'nope'})));
+ await assertFails(addDoc(collection(anon(), 'leads'), lead({admin: true})));
+ await assertFails(getDocs(collection(anon(), 'leads')));
+ await assertSucceeds(getDocs(collection(admin(), 'leads')));
+ const stats = doc(anon(), 'popupStats', 'p1');
+ await assertSucceeds(setDoc(stats, {views: increment(1)}));
+ await assertSucceeds(updateDoc(stats, {views: increment(1)}));
+ await assertSucceeds(updateDoc(stats, {clicks: increment(1)}));
+ await assertFails(updateDoc(stats, {views: 1000}));
+ await assertFails(updateDoc(stats, {views: increment(5)}));
+ await assertFails(getDoc(stats));
+});
+
+test('team: only owners manage admins, and cannot remove themselves', async () => {
+ await assertSucceeds(setDoc(doc(admin(), 'admins', 'helper@example.com'), {role: 'support', name: '', addedBy: OWNER, addedAt: serverTimestamp()}));
+ const helper = env.authenticatedContext('h', {email: 'helper@example.com', email_verified: true}).firestore();
+ await assertSucceeds(getDocs(collection(helper, 'users')));
+ await assertFails(setDoc(doc(helper, 'admins', 'friend@example.com'), {role: 'owner', name: '', addedBy: 'helper', addedAt: serverTimestamp()}));
+ await assertFails(deleteDoc(doc(admin(), 'admins', OWNER)));
+ await assertSucceeds(deleteDoc(doc(admin(), 'admins', 'helper@example.com')));
+ await assertFails(getDocs(collection(trader(), 'admins')));
+ await assertSucceeds(getDoc(doc(env.authenticatedContext('h2', {email: 'nobody@example.com', email_verified: true}).firestore(), 'admins', 'nobody@example.com')));
+});
