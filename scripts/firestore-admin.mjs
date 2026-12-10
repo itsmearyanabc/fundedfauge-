@@ -5,18 +5,22 @@ import fs from 'node:fs';
 import {createSign} from 'node:crypto';
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+// GOOGLE_OAUTH_ACCESS_TOKEN: a short-lived token of a project owner (e.g. from the Firebase CLI login), for one-off scripts.
+const userToken = process.env.GOOGLE_OAUTH_ACCESS_TOKEN;
 let account = null;
-if (!emulator) {
+if (!emulator && !userToken) {
  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || (process.env.GOOGLE_APPLICATION_CREDENTIALS && fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
  if (!raw) throw new Error('Set FIREBASE_SERVICE_ACCOUNT, GOOGLE_APPLICATION_CREDENTIALS or FIRESTORE_EMULATOR_HOST.');
  account = JSON.parse(raw);
 }
-export const projectId = process.env.FIREBASE_PROJECT_ID || account?.project_id || 'demo-fundedfauj';
+export const projectId = process.env.FIREBASE_PROJECT_ID || account?.project_id || (userToken ? undefined : 'demo-fundedfauj');
+if (!projectId) throw new Error('Set FIREBASE_PROJECT_ID.');
 const base = (emulator ? `http://${emulator}` : 'https://firestore.googleapis.com') + `/v1/projects/${projectId}/databases/(default)/documents`;
 
 let cached = null;
 async function token() {
  if (emulator) return 'owner';
+ if (userToken) return userToken;
  if (cached && cached.expires > Date.now() + 60000) return cached.value;
  const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
  const now = Math.floor(Date.now() / 1000);

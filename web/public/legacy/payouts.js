@@ -19,10 +19,13 @@ let payoutFeed = null;
 let payoutFeedPending = true;
 (window.FF?.ready ? FF.payouts() : Promise.reject()).then(snapshot => { payoutFeed = snapshot; }).catch(() => {}).finally(() => {
  payoutFeedPending = false;
- if (document.querySelector('[data-sort="payouts"]')?.classList.contains('active')) {
+ // app.js (which defines escapeHTML) may not have run yet on fast connections: wait for the page.
+ const render = () => {
+  if (!document.querySelector('[data-sort="payouts"]')?.classList.contains('active')) return;
   const query = document.querySelector('#search').value.trim().toLowerCase();
   renderPayouts(document.querySelector('#firm-list'), query, document.activeElement?.dataset.payoutFilter);
- }
+ };
+ document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', render, {once: true}) : render();
 });
 
 function renderPayouts(container, query, focusKey) {

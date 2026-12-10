@@ -1,7 +1,8 @@
 // Tiny Firestore REST client for the public homepage (no SDK, keeps the page light).
 // Reads public content and writes only what the security rules allow anonymous visitors to write.
 (function () {
- const meta = name => document.querySelector(`meta[name="${name}"]`)?.content || '';
+ // Unreplaced build placeholders (%VITE_...%) count as empty.
+ const meta = name => { const v = document.querySelector(`meta[name="${name}"]`)?.content || ''; return v.includes('%') ? '' : v; };
  const project = meta('ff-project');
  const key = meta('ff-key');
  const emulator = meta('ff-firestore-emulator');
