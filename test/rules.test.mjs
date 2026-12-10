@@ -5,9 +5,12 @@ import {initializeTestEnvironment, assertSucceeds, assertFails} from '@firebase/
 import {doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, getDocs, writeBatch, serverTimestamp, Timestamp, increment} from 'firebase/firestore';
 
 let env;
-const OWNER = 'owner@example.com';
-const trader = (uid = 'alice', email = uid + '@example.com') => env.authenticatedContext(uid, {email, email_verified: true}).firestore();
-const admin = () => env.authenticatedContext('admin-uid', {email: OWNER, email_verified: true}).firestore();
+const OWNER = 'owner@admin.fundedfauj.invalid';
+const google = {sign_in_provider: 'google.com'};
+const password = {sign_in_provider: 'password'};
+const trader = (uid = 'alice', email = uid + '@example.com') => env.authenticatedContext(uid, {email, email_verified: true, firebase: google}).firestore();
+const adminAs = (uid, email) => env.authenticatedContext(uid, {email, email_verified: false, firebase: password}).firestore();
+const admin = () => adminAs('admin-uid', OWNER);
 const anon = () => env.unauthenticatedContext().firestore();
 const seed = fn => env.withSecurityRulesDisabled(ctx => fn(ctx.firestore()));
 
@@ -38,7 +41,8 @@ test('traders create only their own profile, with safe defaults', async () => {
  await assertFails(setDoc(doc(trader('dave'), 'users', 'dave'), profile('dave@example.com', {status: 'blocked'})));
  await assertFails(setDoc(doc(trader('erin'), 'users', 'erin'), profile('someone-else@example.com')));
  await assertFails(setDoc(doc(trader('frank'), 'users', 'carol2'), profile('frank@example.com')));
- const unverified = env.authenticatedContext('gil', {email: 'gil@example.com', email_verified: false}).firestore();
+ const unverified = env.authenticatedContext('gil', {email: 'gil@example.com', email_verified: false, firebase: google}).firestore();
+ await assertFails(setDoc(doc(adminAs('pw', 'pw@example.com'), 'users', 'pw'), profile('pw@example.com')));
  await assertFails(setDoc(doc(unverified, 'users', 'gil'), profile('gil@example.com')));
 });
 
@@ -57,10 +61,14 @@ test('admins see everyone and can suspend; suspended traders are locked out', as
  await assertSucceeds(updateDoc(doc(admin(), 'users', 'alice'), {status: 'blocked', adminNote: 'fraud check'}));
  await assertFails(addDoc(collection(trader(), 'purchases'), purchase('alice')));
  await assertFails(updateDoc(doc(trader(), 'users', 'alice'), {name: 'back again'}));
- const notAdmin = env.authenticatedContext('x', {email: 'random@example.com', email_verified: true}).firestore();
+ const notAdmin = adminAs('x', 'random@admin.fundedfauj.invalid');
  await assertFails(getDocs(collection(notAdmin, 'users')));
- const fakeAdmin = env.authenticatedContext('y', {email: OWNER, email_verified: false}).firestore();
- await assertFails(getDocs(collection(fakeAdmin, 'users')));
+ // The admin's address via Google (or any non-password sign-in) is never an admin.
+ const viaGoogle = env.authenticatedContext('y', {email: OWNER, email_verified: true, firebase: google}).firestore();
+ await assertFails(getDocs(collection(viaGoogle, 'users')));
+ // A real email listed by mistake still can't be used: only internal admin IDs count.
+ await seed(db => setDoc(doc(db, 'admins', 'alice@example.com'), {role: 'owner', name: '', addedBy: 'x', addedAt: new Date()}));
+ await assertFails(getDocs(collection(adminAs('z', 'alice@example.com'), 'users')));
 });
 
 test('purchases: validated create, owner isolation, pending-only edits', async () => {
@@ -148,12 +156,14 @@ test('leads and pop-up stats: tightly validated anonymous writes', async () => {
 });
 
 test('team: only owners manage admins, and cannot remove themselves', async () => {
- await assertSucceeds(setDoc(doc(admin(), 'admins', 'helper@example.com'), {role: 'support', name: '', addedBy: OWNER, addedAt: serverTimestamp()}));
- const helper = env.authenticatedContext('h', {email: 'helper@example.com', email_verified: true}).firestore();
+ const HELPER = 'helper@admin.fundedfauj.invalid';
+ await assertSucceeds(setDoc(doc(admin(), 'admins', HELPER), {role: 'support', name: '', addedBy: OWNER, addedAt: serverTimestamp()}));
+ await assertFails(setDoc(doc(admin(), 'admins', 'someone@gmail.com'), {role: 'owner', name: '', addedBy: OWNER, addedAt: serverTimestamp()}));
+ const helper = adminAs('h', HELPER);
  await assertSucceeds(getDocs(collection(helper, 'users')));
- await assertFails(setDoc(doc(helper, 'admins', 'friend@example.com'), {role: 'owner', name: '', addedBy: 'helper', addedAt: serverTimestamp()}));
+ await assertFails(setDoc(doc(helper, 'admins', 'friend@admin.fundedfauj.invalid'), {role: 'owner', name: '', addedBy: 'helper', addedAt: serverTimestamp()}));
  await assertFails(deleteDoc(doc(admin(), 'admins', OWNER)));
- await assertSucceeds(deleteDoc(doc(admin(), 'admins', 'helper@example.com')));
+ await assertSucceeds(deleteDoc(doc(admin(), 'admins', HELPER)));
  await assertFails(getDocs(collection(trader(), 'admins')));
- await assertSucceeds(getDoc(doc(env.authenticatedContext('h2', {email: 'nobody@example.com', email_verified: true}).firestore(), 'admins', 'nobody@example.com')));
+ await assertSucceeds(getDoc(doc(adminAs('h2', 'nobody@admin.fundedfauj.invalid'), 'admins', 'nobody@admin.fundedfauj.invalid')));
 });

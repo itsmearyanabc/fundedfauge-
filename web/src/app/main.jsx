@@ -3,7 +3,7 @@ import {render} from 'preact';
 import {useEffect, useMemo, useState} from 'preact/hooks';
 import {collection, doc, query, where, orderBy, limit, onSnapshot, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp} from 'firebase/firestore';
 import {db} from '../shared/firebase.js';
-import {authUser, ensureProfile, signOut, logEvent, watchDoc} from '../shared/session.js';
+import {authUser, ensureProfile, signOut, logEvent, watchDoc, isTraderSession} from '../shared/session.js';
 import {Shell, Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, Segmented, toast, fail, confirm, useRoute, useLive} from '../shared/ui.jsx';
 import {date, ago, dateTime, money, size, label, pct, ms, isoDay, ticketCategories} from '../shared/format.js';
 
@@ -12,10 +12,16 @@ const live = (q, set, err) => onSnapshot(q, snap => set(snap.docs.map(d => ({id:
 function App() {
  const user = authUser.value;
  const [ready, setReady] = useState(false);
+ const trader = user && isTraderSession(user);
  useEffect(() => {
   if (user === null) location.replace('/signin?next=' + encodeURIComponent('/app' + location.hash));
-  if (user) ensureProfile(user).then(() => setReady(true)).catch(error => { fail(error); setReady(true); });
+  if (trader) ensureProfile(user).then(() => setReady(true)).catch(error => { fail(error); setReady(true); });
  }, [user]);
+ // An admin ID session is not a trader account.
+ if (user && !trader) return (
+  <div class="admin-denied"><div class="card"><h2 style={{margin: '0 0 8px'}}>You’re signed in as an admin</h2><p class="fine">The trader dashboard needs a Google account.</p>
+   <div style={{display: 'flex', gap: 10, justifyContent: 'center', marginTop: 18}}><a class="btn btn-ghost" href="/admin">Open admin panel</a><button class="btn btn-primary" onClick={async () => { await signOut(); location.replace('/signin'); }}>Sign in with Google</button></div></div></div>
+ );
  if (!user || !ready) return <div class="page-loading"><span class="spinner" /></div>;
  return <TraderApp user={user} />;
 }

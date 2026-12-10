@@ -1,5 +1,5 @@
 import {signal} from '@preact/signals';
-import {onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut as fbSignOut} from 'firebase/auth';
+import {onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithEmailAndPassword, signOut as fbSignOut} from 'firebase/auth';
 import {doc, getDoc, setDoc, updateDoc, addDoc, collection, serverTimestamp, onSnapshot} from 'firebase/firestore';
 import {auth, db, googleProvider} from './firebase.js';
 
@@ -7,7 +7,8 @@ import {auth, db, googleProvider} from './firebase.js';
 export const authUser = signal(undefined);
 onAuthStateChanged(auth, user => {
  authUser.value = user;
- try { user ? localStorage.setItem('ff-member', '1') : localStorage.removeItem('ff-member'); } catch {}
+ // Homepage shows "Dashboard" only for trader (Google) sessions.
+ try { user?.providerData?.[0]?.providerId === 'google.com' ? localStorage.setItem('ff-member', '1') : localStorage.removeItem('ff-member'); } catch {}
 });
 getRedirectResult(auth).catch(() => {});
 
@@ -47,8 +48,23 @@ export async function ensureProfile(user) {
 
 export const watchDoc = (path, callback, onError) => onSnapshot(doc(db, ...path), snap => callback(snap.exists() ? {id: snap.id, ...snap.data()} : null), onError);
 
+// ---------- admins: admin ID + password (never Google) ----------
+export const ADMIN_DOMAIN = 'admin.fundedfauj.invalid';
+export const adminIdPattern = /^[a-z0-9._-]{3,40}$/;
+export const adminEmail = id => `${String(id).trim().toLowerCase()}@${ADMIN_DOMAIN}`;
+export const adminIdOf = email => String(email || '').replace('@' + ADMIN_DOMAIN, '');
+export const providerOf = user => user?.providerData?.[0]?.providerId || null;
+export const isAdminSession = user => providerOf(user) === 'password' && String(user?.email || '').endsWith('@' + ADMIN_DOMAIN);
+export const isTraderSession = user => providerOf(user) === 'google.com';
+
+export async function signInAdmin(id, password) {
+ const clean = String(id).trim().toLowerCase();
+ if (!adminIdPattern.test(clean)) { const e = new Error('Invalid admin ID'); e.code = 'auth/invalid-credential'; throw e; }
+ return signInWithEmailAndPassword(auth, adminEmail(clean), password);
+}
+
 export async function adminRole(user) {
- if (!user?.email || !user.emailVerified) return null;
+ if (!isAdminSession(user)) return null;
  try {
   const snap = await getDoc(doc(db, 'admins', user.email));
   return snap.exists() ? snap.data().role || 'editor' : null;

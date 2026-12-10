@@ -238,7 +238,7 @@ export function UserDetail({id}) {
 async function review(list, status, note = '') {
  const batch = writeBatch(db);
  list.forEach(x => {
-  batch.update(doc(db, 'purchases', x.id), {status, adminNote: note.slice(0, 1000), updatedAt: serverTimestamp(), reviewedBy: me.value?.email || ''});
+  batch.update(doc(db, 'purchases', x.id), {status, adminNote: note.slice(0, 1000), updatedAt: serverTimestamp(), reviewedBy: me.value?.id || ''});
   batch.set(doc(collection(db, 'events')), {uid: x.uid, type: status === 'verified' ? 'purchase_verified' : status === 'rejected' ? 'purchase_rejected' : 'purchase_reopened', actor: 'admin',
    label: `${x.firmName} ×${x.quantity} ${status === 'pending' ? 'moved back to review' : status}${note ? ': ' + note.slice(0, 120) : ''}`.slice(0, 200), ref: x.id, at: serverTimestamp()});
  });

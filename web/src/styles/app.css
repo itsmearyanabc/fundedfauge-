@@ -167,3 +167,9 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 .sidebar .search-trigger{margin:4px 0 2px}
 /* Dark logos need a light tile to be visible */
 .firm-logo:has(img[src$="/instant.svg"]){background:#e8eef6;border-color:#cfd9e6}
+/* Admin sign-in */
+.admin-login{width:min(400px,100%)}
+.admin-login .field>span{font-size:13px;font-weight:600;color:#c4d6ca}
+.admin-login .btn .spinner{width:16px;height:16px}
+.admin-login .link{background:none;border:0;color:var(--muted);font-weight:600;cursor:pointer;font-size:13px}
+.admin-login .link:hover{color:var(--text)}

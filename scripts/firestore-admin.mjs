@@ -24,7 +24,7 @@ async function token() {
  if (cached && cached.expires > Date.now() + 60000) return cached.value;
  const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
  const now = Math.floor(Date.now() / 1000);
- const unsigned = b64({alg: 'RS256', typ: 'JWT'}) + '.' + b64({iss: account.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600});
+ const unsigned = b64({alg: 'RS256', typ: 'JWT'}) + '.' + b64({iss: account.client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600});
  const signature = createSign('RSA-SHA256').update(unsigned).sign(account.private_key, 'base64url');
  const response = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
   body: new URLSearchParams({grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + signature})});
@@ -66,3 +66,7 @@ export async function setDoc(path, data) {
   body: JSON.stringify({fields: encode(data).mapValue.fields})});
  if (!response.ok) throw new Error(`SET ${path}: ${response.status} ${await response.text()}`);
 }
+
+// Firebase Auth admin REST (Identity Toolkit), used by create-admin.mjs.
+export const authBase = emulator ? `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099'}/identitytoolkit.googleapis.com` : 'https://identitytoolkit.googleapis.com';
+export const authHeaders = async () => ({Authorization: 'Bearer ' + await token(), ...(userToken ? {'x-goog-user-project': projectId} : {})});

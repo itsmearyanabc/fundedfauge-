@@ -1,13 +1,16 @@
 import {useEffect, useState} from 'preact/hooks';
 import {collection, doc, setDoc, deleteDoc, addDoc, serverTimestamp} from 'firebase/firestore';
-import {db} from '../shared/firebase.js';
+import {initializeApp, deleteApp} from 'firebase/app';
+import {getAuth, connectAuthEmulator, createUserWithEmailAndPassword, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, signOut as signOutOf} from 'firebase/auth';
+import {db, auth, firebaseApp} from '../shared/firebase.js';
+import {adminEmail, adminIdOf, adminIdPattern} from '../shared/session.js';
 import {Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, SearchField, toast, fail, confirm, useDebounced} from '../shared/ui.jsx';
 import {date, dateTime, ago, label, pct, isoDay, toCsv, download} from '../shared/format.js';
 import {DataTable} from './table.jsx';
 import {catalog, popups, popupStats, leads, admins, purchases, me} from './store.js';
 
 const loading = () => <div class="view"><Skeleton rows={4} /></div>;
-const saveCatalog = firms => setDoc(doc(db, 'config', 'catalog'), {firms, updatedAt: serverTimestamp(), updatedBy: me.value?.email || ''});
+const saveCatalog = firms => setDoc(doc(db, 'config', 'catalog'), {firms, updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''});
 
 // =============== POP-UPS ===============
 const blankPopup = () => ({title: 'Bought with a Fauj code?', message: 'Register your funded accounts and get priority support if anything goes wrong.', eyebrow: 'JOIN THE FAUJ',
@@ -59,7 +62,7 @@ function PopupBuilder({initial, onClose}) {
   const {id, ...data} = p;
   const clean = {...data, title: p.title.trim().slice(0, 120), message: p.message.trim().slice(0, 500), delay: Math.max(0, Math.min(120, Number(p.delay) || 0)),
    scroll: Math.max(0, Math.min(100, Number(p.scroll) || 0)), days: Math.max(1, Math.min(90, Number(p.days) || 7)), priority: Number(p.priority) || 10,
-   pages: p.pages.length ? p.pages : ['home'], version: (initial.version || 0) + (id ? 1 : 0), updatedAt: serverTimestamp(), updatedBy: me.value?.email || ''};
+   pages: p.pages.length ? p.pages : ['home'], version: (initial.version || 0) + (id ? 1 : 0), updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''};
   try {
    if (id) await setDoc(doc(db, 'popups', id), clean);
    else await addDoc(collection(db, 'popups'), {...clean, createdAt: serverTimestamp()});
@@ -235,31 +238,97 @@ export function Leads() {
 }
 
 // =============== TEAM ===============
+const MIN_PASSWORD = 12;
+const passwordProblem = p => p.length < MIN_PASSWORD ? `Use at least ${MIN_PASSWORD} characters.` : !/[A-Za-z]/.test(p) || !/[0-9]/.test(p) ? 'Mix letters and numbers.' : '';
+
+// Creates the sign-in for a new admin ID on a throwaway Firebase app, so the owner stays signed in.
+async function createAdminLogin(id, password, name) {
+ const temp = initializeApp(firebaseApp.options, 'create-admin-' + Date.now());
+ try {
+  const tempAuth = getAuth(temp);
+  if (import.meta.env.VITE_FIRESTORE_EMULATOR) connectAuthEmulator(tempAuth, 'http://' + (import.meta.env.VITE_AUTH_EMULATOR || '127.0.0.1:9099'), {disableWarnings: true});
+  const cred = await createUserWithEmailAndPassword(tempAuth, adminEmail(id), password);
+  if (name) await updateProfile(cred.user, {displayName: name});
+  await signOutOf(tempAuth);
+ } finally {
+  await deleteApp(temp).catch(() => {});
+ }
+}
+
 export function Team() {
- const [email, setEmail] = useState('');
- const [role, setRole] = useState('editor');
+ const [form, setForm] = useState({id: '', name: '', password: '', role: 'editor'});
+ const [busy, setBusy] = useState(false);
  const list = admins.value;
  if (!list) return loading();
  const owner = me.value?.role === 'owner';
+ const set = (k, v) => setForm(f => ({...f, [k]: v}));
  const add = async event => {
   event.preventDefault();
-  const value = email.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) return toast('Enter a valid Google email.', 'error');
-  try { await setDoc(doc(db, 'admins', value), {role, name: '', addedBy: me.value.email, addedAt: serverTimestamp()}); setEmail(''); toast(`${value} can now open the admin panel.`); } catch (e) { fail(e); }
+  const id = form.id.trim().toLowerCase();
+  if (!adminIdPattern.test(id)) return toast('Admin ID: 3–40 characters, letters, numbers, dot, dash or underscore.', 'error');
+  const problem = passwordProblem(form.password);
+  if (problem) return toast(problem, 'error');
+  if (list.some(a => a.id === adminEmail(id))) return toast('That admin ID already exists.', 'error');
+  setBusy(true);
+  try {
+   await createAdminLogin(id, form.password, form.name.trim());
+   await setDoc(doc(db, 'admins', adminEmail(id)), {role: form.role, name: form.name.trim().slice(0, 80), addedBy: me.value.id, addedAt: serverTimestamp()});
+   setForm({id: '', name: '', password: '', role: 'editor'});
+   toast(`Admin ID “${id}” created. Share the password privately.`);
+  } catch (e) {
+   toast(e.code === 'auth/email-already-in-use' ? 'That admin ID is taken. Choose another.' : e.code === 'auth/weak-password' ? 'Password is too weak.' : 'Could not create the admin ID.', 'error');
+  }
+  setBusy(false);
  };
  return (
   <div class="view">
-   <Topbar eyebrow="TEAM" title="Who can open the admin panel" subtitle="Admins sign in with Google. Only emails listed here get access." />
-   {owner ? <form class="card form-grid" style={{marginBottom: 18, maxWidth: 760}} onSubmit={add}>
-    <Field label="Google email" id="tm-e"><input class="input" id="tm-e" type="email" value={email} onInput={e => setEmail(e.currentTarget.value)} placeholder="teammate@gmail.com" /></Field>
-    <Field label="Role" id="tm-r"><select class="input" id="tm-r" value={role} onChange={e => setRole(e.currentTarget.value)}><option value="editor">Editor — everything except team</option><option value="support">Support — same access, for ticket handling</option><option value="owner">Owner — can manage the team</option></select></Field>
-    <div class="span-2"><button class="btn btn-primary"><Icon name="plus" />Add admin</button></div>
+   <Topbar eyebrow="TEAM" title="Admin access" subtitle="The admin panel opens only with an admin ID and password. Google sign-in is for traders only." />
+   {owner ? <form class="card form-grid" style={{marginBottom: 18, maxWidth: 820}} onSubmit={add} autoComplete="off">
+    <div class="form-section span-2">ADD AN ADMIN</div>
+    <Field label="Admin ID" hint="Used to sign in, e.g. rahul.support" id="tm-id"><input class="input" id="tm-id" autoCapitalize="none" spellcheck={false} maxLength={40} value={form.id} onInput={e => set('id', e.currentTarget.value)} /></Field>
+    <Field label="Name" hint="Shown on replies" id="tm-n"><input class="input" id="tm-n" maxLength={80} value={form.name} onInput={e => set('name', e.currentTarget.value)} /></Field>
+    <Field label="Password" hint={`At least ${MIN_PASSWORD} characters, letters and numbers`} id="tm-p"><input class="input" id="tm-p" type="password" autoComplete="new-password" maxLength={128} value={form.password} onInput={e => set('password', e.currentTarget.value)} /></Field>
+    <Field label="Role" id="tm-r"><select class="input" id="tm-r" value={form.role} onChange={e => set('role', e.currentTarget.value)}><option value="editor">Editor — everything except team</option><option value="support">Support — same access, for ticket handling</option><option value="owner">Owner — can manage the team</option></select></Field>
+    <div class="span-2"><button class="btn btn-primary" disabled={busy}><Icon name="plus" />Create admin ID</button></div>
    </form> : <p class="note" style={{marginBottom: 18}}>Only owners can add or remove admins.</p>}
-   <div class="list">{list.map(a => (
-    <div key={a.id} class="code-card"><span class="avatar">{a.id.charAt(0).toUpperCase()}</span><div class="grow"><strong>{a.id}{a.id === me.value?.email && ' (you)'}</strong><small>{label(a.role)} · added {a.addedAt ? ago(a.addedAt) : 'at setup'}</small></div><Chip status={a.role === 'owner' ? 'verified' : 'closed'}>{a.role}</Chip>
-     {owner && a.id !== me.value?.email && <button class="icon-btn" aria-label={'Remove ' + a.id} onClick={async () => { if (await confirm(`Remove ${a.id} from admins?`, {danger: true, confirmText: 'Remove'})) deleteDoc(doc(db, 'admins', a.id)).then(() => toast('Removed.')).catch(fail); }}><Icon name="trash" /></button>}
+   <div class="list" style={{marginBottom: 18}}>{list.map(a => (
+    <div key={a.id} class="code-card"><span class="avatar">{adminIdOf(a.id).charAt(0).toUpperCase()}</span><div class="grow"><strong>{a.name || adminIdOf(a.id)}{a.id === me.value?.email && ' (you)'}</strong><small>ID {adminIdOf(a.id)} · {label(a.role)} · added {a.addedAt ? ago(a.addedAt) : 'at setup'}</small></div><Chip status={a.role === 'owner' ? 'verified' : 'closed'}>{a.role}</Chip>
+     {owner && a.id !== me.value?.email && <button class="icon-btn" aria-label={'Remove ' + adminIdOf(a.id)} onClick={async () => { if (await confirm(`Remove admin ID “${adminIdOf(a.id)}”? They lose access immediately.`, {danger: true, confirmText: 'Remove'})) deleteDoc(doc(db, 'admins', a.id)).then(() => toast('Removed.')).catch(fail); }}><Icon name="trash" /></button>}
     </div>
    ))}</div>
+   <ChangePassword />
   </div>
+ );
+}
+
+function ChangePassword() {
+ const [f, setF] = useState({current: '', next: '', confirm: ''});
+ const [busy, setBusy] = useState(false);
+ const set = (k, v) => setF(x => ({...x, [k]: v}));
+ const save = async event => {
+  event.preventDefault();
+  const problem = passwordProblem(f.next);
+  if (problem) return toast(problem, 'error');
+  if (f.next !== f.confirm) return toast('New passwords don’t match.', 'error');
+  setBusy(true);
+  try {
+   const user = auth.currentUser;
+   await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, f.current));
+   await updatePassword(user, f.next);
+   setF({current: '', next: '', confirm: ''});
+   toast('Password changed.');
+  } catch (e) {
+   toast(e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later.' : ['auth/wrong-password', 'auth/invalid-credential'].includes(e.code) ? 'Current password is wrong.' : 'Could not change the password.', 'error');
+  }
+  setBusy(false);
+ };
+ return (
+  <form class="card form-grid" style={{maxWidth: 820}} onSubmit={save}>
+   <div class="form-section span-2">CHANGE MY PASSWORD</div>
+   <Field label="Current password" span id="cp-c"><input class="input" id="cp-c" type="password" autoComplete="current-password" value={f.current} onInput={e => set('current', e.currentTarget.value)} /></Field>
+   <Field label="New password" id="cp-n"><input class="input" id="cp-n" type="password" autoComplete="new-password" maxLength={128} value={f.next} onInput={e => set('next', e.currentTarget.value)} /></Field>
+   <Field label="Repeat new password" id="cp-r"><input class="input" id="cp-r" type="password" autoComplete="new-password" maxLength={128} value={f.confirm} onInput={e => set('confirm', e.currentTarget.value)} /></Field>
+   <div class="span-2"><button class="btn btn-ghost" disabled={busy || !f.current || !f.next}>Change password</button></div>
+  </form>
  );
 }

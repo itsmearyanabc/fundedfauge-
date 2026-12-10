@@ -1,7 +1,7 @@
 import '../styles/app.css';
 import {render} from 'preact';
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {authUser, signInWithGoogle, signOut, adminRole} from '../shared/session.js';
+import {authUser, signOut, adminRole, signInAdmin, isAdminSession, isTraderSession, adminIdOf} from '../shared/session.js';
 import {Shell, Icon, Avatar, Chip, fail, useRoute} from '../shared/ui.jsx';
 import {label} from '../shared/format.js';
 import {startStore, me, users, purchases, tickets, unreadTickets, pendingPurchases} from './store.js';
@@ -15,28 +15,81 @@ function Gate() {
   if (!user) { setRole(user === null ? null : undefined); return; }
   adminRole(user).then(r => {
    setRole(r);
-   if (r) { me.value = {email: user.email, role: r, name: user.displayName || ''}; startStore(); }
+   if (r) { me.value = {email: user.email, id: adminIdOf(user.email), role: r, name: user.displayName || adminIdOf(user.email)}; startStore(); }
   });
  }, [user]);
  if (user === undefined || (user && role === undefined)) return <div class="page-loading"><span class="spinner" /></div>;
- if (!user) return (
+ if (user && role) return <AdminApp user={user} />;
+ // Admin ID removed from the team while signed in.
+ if (user && isAdminSession(user)) return (
   <div class="admin-denied"><div class="card">
+   <h2 style={{margin: '0 0 8px'}}>Access removed</h2>
+   <p class="fine">The admin ID “{adminIdOf(user.email)}” is no longer on the team.</p>
+   <button class="btn btn-ghost" style={{marginTop: 18}} onClick={signOut}>Sign out</button>
+  </div></div>
+ );
+ return <AdminLogin trader={user && isTraderSession(user) ? user : null} />;
+}
+
+// Client-side lockout on top of Firebase Auth's own server-side throttling of failed sign-ins.
+const LOCK_KEY = 'ff-admin-lock';
+const readLock = () => { try { return JSON.parse(localStorage.getItem(LOCK_KEY)) || {fails: 0, until: 0}; } catch { return {fails: 0, until: 0}; } };
+const writeLock = v => { try { localStorage.setItem(LOCK_KEY, JSON.stringify(v)); } catch {} };
+
+function AdminLogin({trader}) {
+ const [id, setId] = useState('');
+ const [password, setPassword] = useState('');
+ const [show, setShow] = useState(false);
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ const [now, setNow] = useState(Date.now());
+ const lock = readLock();
+ const locked = lock.until > now;
+ useEffect(() => { if (!locked) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [locked]);
+ const submit = async event => {
+  event.preventDefault();
+  if (locked || busy) return;
+  if (!id.trim() || !password) return setError('Enter your admin ID and password.');
+  setBusy(true); setError('');
+  try {
+   if (trader) await signOut();
+   await signInAdmin(id, password);
+   writeLock({fails: 0, until: 0});
+  } catch (e) {
+   const fails = readLock().fails + 1;
+   // 5 wrong tries → wait 1 min, then 2, 4, 8… up to 30 min.
+   const until = fails >= 5 ? Date.now() + Math.min(30, 2 ** (fails - 5)) * 60000 : 0;
+   writeLock({fails, until});
+   setNow(Date.now());
+   setPassword('');
+   setError(e.code === 'auth/too-many-requests' ? 'Too many attempts. Sign-in is temporarily blocked — try again later.'
+    : e.code === 'auth/network-request-failed' ? 'No connection. Check your internet and try again.'
+    : until ? 'Wrong admin ID or password.' : `Wrong admin ID or password. ${5 - fails} ${5 - fails === 1 ? 'try' : 'tries'} left before a pause.`);
+  }
+  setBusy(false);
+ };
+ const wait = Math.max(0, Math.ceil((lock.until - now) / 1000));
+ return (
+  <div class="admin-denied"><form class="card admin-login" onSubmit={submit} noValidate>
    <img src="/img/brand.svg" alt="FundedFauj" height="34" style={{marginBottom: 16}} />
-   <h2 style={{marginBottom: 8}}>Admin panel</h2>
-   <p class="fine" style={{marginBottom: 20}}>Sign in with the Google account your team owner approved.</p>
-   <button class="btn btn-google btn-block" onClick={() => signInWithGoogle().catch(fail)}><Icon name="google" />Continue with Google</button>
+   <h2 style={{marginBottom: 6}}>Admin panel</h2>
+   <p class="fine" style={{marginBottom: 20}}>Sign in with your admin ID and password.</p>
+   {trader && <p class="note" style={{marginBottom: 16, textAlign: 'left'}}>You’re signed in as trader {trader.email}. Signing in here will sign that account out.</p>}
+   <label class="field" style={{textAlign: 'left'}}><span>Admin ID</span>
+    <input class="input" aria-label="Admin ID" name="username" autoComplete="username" autoCapitalize="none" spellcheck={false} maxLength={40} value={id} onInput={e => setId(e.currentTarget.value)} disabled={locked} autoFocus />
+   </label>
+   <label class="field" style={{textAlign: 'left', marginTop: 12}}><span>Password</span>
+    <div style={{position: 'relative'}}>
+     <input class="input" type={show ? 'text' : 'password'} name="password" aria-label="Password" autoComplete="current-password" maxLength={128} value={password} onInput={e => setPassword(e.currentTarget.value)} disabled={locked} style={{paddingRight: 64}} />
+     <button type="button" class="link" onClick={() => setShow(v => !v)} style={{position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)'}}>{show ? 'Hide' : 'Show'}</button>
+    </div>
+   </label>
+   {error && <p role="alert" class="form-error" style={{marginTop: 12, color: '#ff9aa8', textAlign: 'left', fontSize: 14}}>{error}</p>}
+   {locked && <p role="status" class="fine" style={{marginTop: 12}}>Too many wrong attempts. Try again in {wait >= 60 ? Math.ceil(wait / 60) + ' min' : wait + ' s'}.</p>}
+   <button class="btn btn-primary btn-block" style={{marginTop: 18}} disabled={busy || locked}>{busy ? <span class="spinner" /> : <Icon name="shield" />}Sign in</button>
    <p class="fine" style={{marginTop: 16}}><a href="/">← Back to FundedFauj</a></p>
-  </div></div>
+  </form></div>
  );
- if (!role) return (
-  <div class="admin-denied"><div class="card">
-   <Avatar url={user.photoURL} name={user.displayName} size={56} />
-   <h2 style={{margin: '14px 0 8px'}}>No admin access</h2>
-   <p class="fine">{user.email} isn’t on the admin team. Ask the owner to add you under Team.</p>
-   <div style={{display: 'flex', gap: 10, justifyContent: 'center', marginTop: 18}}><a class="btn btn-ghost" href="/app">Open trader dashboard</a><button class="btn btn-ghost" onClick={signOut}>Use another account</button></div>
-  </div></div>
- );
- return <AdminApp user={user} />;
 }
 
 function AdminApp({user}) {
@@ -70,7 +123,7 @@ function AdminApp({user}) {
   purchases: <Purchases param={param} />, tickets: <Tickets param={param} />, leads: <Leads />, popups: <Popups />, promos: <Promos />, catalog: <Catalog />, team: <Team />
  }[page] || <Dashboard />;
  return (
-  <Shell brandTag="ADMIN" nav={nav} active={page} user={user} onSignOut={async () => { await signOut(); location.href = '/'; }}
+  <Shell brandTag="ADMIN" nav={nav} active={page} user={{displayName: me.value?.name, email: `${label(me.value?.role)} · ID ${me.value?.id}`}} onSignOut={async () => { await signOut(); location.href = '/'; }}
    extraTop={<button class="search-trigger" onClick={() => setPalette(true)}><Icon name="search" />Search<kbd>Ctrl K</kbd></button>}
    extraFoot={<a class="btn btn-ghost btn-sm btn-block" href="/" target="_blank" rel="noopener"><Icon name="arrow" />View website</a>}>
    {view}
