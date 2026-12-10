@@ -26,7 +26,7 @@ code and buy on the firm's own site. The portal exists so FundedFauj can:
 | Repo | github.com/itsmearyanabc/fundedfauge- (Cloudflare builds and deploys on every push to `main`) |
 | Hosting | One Cloudflare Worker serving pages, assets and the API |
 | Database | Cloudflare D1, binding `DB` |
-| Receipts | Cloudflare R2 bucket `fundedfauj-receipts`, binding `RECEIPTS` |
+| Receipts | Cloudflare R2 bucket `fundedfauj-receipts`, binding `RECEIPTS` — **off for now**: R2 is not enabled on the account, binding commented out in `wrangler.jsonc`, upload box hidden |
 | Rate limits | `ADMIN_LOGIN_LIMIT` (admin sign-in), `USER_WRITE_LIMIT` (30 trader writes / min) |
 | Secrets | `ADMIN_USER`, `ADMIN_PASSWORD` (≥ 12 chars), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 

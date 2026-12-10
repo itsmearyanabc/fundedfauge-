@@ -19,10 +19,8 @@
     "database_name": "fundedfauj-production",
     "database_id": "2f56262c-d0a2-4b69-a03d-84f7276f5e00",
     "migrations_dir": "drizzle"
-  }],
-  // Trader receipt uploads. Create this bucket in Cloudflare R2 before deploying.
-  "r2_buckets": [{
-    "binding": "RECEIPTS",
-    "bucket_name": "fundedfauj-receipts"
   }]
+  // Receipt uploads (optional): enable R2 in the Cloudflare dashboard, create the bucket
+  // "fundedfauj-receipts", then add:
+  // "r2_buckets": [{"binding": "RECEIPTS", "bucket_name": "fundedfauj-receipts"}]
 }
