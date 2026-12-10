@@ -18,7 +18,7 @@ For Turnstile, create a Managed widget in Cloudflare and allow `fundedfauge.arme
 
 ## Verification
 
-Run `node --check dist/app.js`, `node --check dist/energy.js`, `node test-api.mjs`, and `node build.mjs`.
+Run `node build.mjs` and `node test-api.mjs` (Node 22.5 or newer, for the built-in SQLite used by the trader tests).
 Verify live /api/catalog returns JSON, /admin shows the sign-in form before login, authenticated catalog edits persist, and popup settings survive reload. Test visitor popup after at least six seconds plus 25% page scroll (minimum 180px), submit a consented test lead, then inspect it from admin. Popup frequency is once per browser storage profile.
 
 ## Data and visual scope
@@ -51,3 +51,17 @@ Set `PAYOUT_FEED_URL` as a Worker runtime secret pointing to an HTTPS endpoint t
 ```
 
 Each row contains `id`, `name`, `markets` (futures, forex, crypto), `onChainProgram`, `total` (USD), `count`, `largest` (USD), and `latest` with ISO timestamp `at` and USD `amount`. An empty window means the provider actually observed no rows. Supply only confirmed payouts covered by the provider and calculate each window against `asOf`. The Worker refreshes every 15 minutes, retains the last valid response on failure, and exposes normalized data only through `/api/payouts`. The Worker validates the shape and time bounds. The authorized provider or independent indexer is responsible for verifying the underlying transactions and firm attribution.
+
+## Trader accounts (Google sign-in, purchases, support tickets)
+
+Traders sign in at `/signin` with Google, log the funded accounts they bought at `/dashboard`, upload receipts and raise support tickets. Admins review purchases, reply to tickets and manage traders from the `/admin` desk.
+
+Before deploying this feature:
+
+1. **Google OAuth client.** In Google Cloud Console, configure the OAuth consent screen (External, app name FundedFauj), then create Credentials → OAuth client ID → Web application. Add the authorized redirect URI `https://fundedfauge.armedias007.workers.dev/auth/google/callback` (and the same path on any custom domain). Save the client ID and secret as Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them `/auth/google` shows a "not ready yet" page.
+2. **R2 bucket.** Create an R2 bucket named `fundedfauj-receipts` in the Cloudflare dashboard. The `RECEIPTS` binding in `wrangler.jsonc` points to it; a deploy fails if the bucket does not exist.
+3. **Database.** No manual migration is needed: the Worker creates the trader tables (`users`, `user_sessions`, `purchases`, `tickets`, `ticket_messages`) on first use. `drizzle/0001_traders.sql` documents the same schema.
+
+Sessions last 30 days and only a SHA-256 hash of each session token is stored. Writes require a same-origin `Origin` header and are limited to 30 per minute per trader (`USER_WRITE_LIMIT`). Receipts are limited to 5 MB, accepted only as PNG, JPEG, WebP or PDF (checked by file content), and served only to their owner or an admin. Suspending a trader from the admin desk signs them out everywhere and blocks sign-in. The purchases CSV export guards against spreadsheet formula injection.
+
+Tests: `node test-api.mjs` runs the original suite plus `test/traders.mjs`, which uses Node's built-in SQLite (`test/d1-shim.mjs`) to run the real SQL.

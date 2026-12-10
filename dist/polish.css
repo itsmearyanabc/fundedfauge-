@@ -210,3 +210,34 @@ body button[data-quiz] .spark { color: #ecd0ff; }
  header { width: calc(100% - 16px); border-radius: 0 0 20px 20px; padding-inline: 12px; }
  header nav.open { top: calc(100% + 6px); border: 1px solid #a58dc62b; border-radius: 18px; }
 }
+
+/* Trader sign-in entry points */
+.header-signin{color:#dfe9e2;font-weight:600;font-size:14px;text-decoration:none;padding:10px 14px;border-radius:12px;border:1px solid #254132;white-space:nowrap;transition:border-color .2s,background .2s}
+.header-signin:hover{border-color:#9bf4b866;background:#9bf4b80d}
+.trader-cta{position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center;margin-bottom:55px;padding:52px;border-radius:28px;overflow:hidden;
+ border:1px solid #a88aff2b;background:radial-gradient(600px 300px at 100% 0,#b784ff30,transparent 70%),radial-gradient(500px 300px at 0 100%,#12452c99,transparent 70%),#07100c}
+.trader-cta .eyebrow{color:#9bf4b8}
+.trader-cta h2{font-size:clamp(28px,3.4vw,42px);line-height:1.1;margin:14px 0}
+.trader-cta h2 em{font-style:normal;background:linear-gradient(90deg,#9bf4b8,#dec4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.trader-cta p{color:#c4d6ca;max-width:560px}
+.trader-perks{list-style:none;padding:0;margin:22px 0 28px;display:grid;gap:10px;color:#dfe9e2}
+.trader-perks span{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:#9bf4b81f;color:#9bf4b8;font-size:12px}
+.trader-cta-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.trader-cta .fine{color:#8fa597;font-size:13px}
+.google-button{display:inline-flex;align-items:center;gap:12px;min-height:54px;padding:0 24px;border-radius:14px;background:#fff;color:#1f1f1f;font-weight:700;text-decoration:none;box-shadow:0 14px 36px #0006;transition:transform .2s,box-shadow .2s}
+.google-button:hover{transform:translateY(-2px);box-shadow:0 18px 44px #0008}
+.google-button svg{width:22px;height:22px}
+.trader-cta-card{padding:20px;border-radius:22px;border:1px solid #a88aff2b;background:linear-gradient(160deg,#121e18f2,#120e1cf2);box-shadow:0 30px 70px #0008;transform:rotate(2deg);animation:ctaFloat 7s ease-in-out infinite}
+.tc-head{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.14em;color:#8fa597;margin-bottom:8px}
+.tc-head b{color:#9bf4b8;letter-spacing:0;font-size:12px}
+.tc-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #ffffff0d}
+.tc-row img,.tc-icon{width:38px;height:38px;border-radius:11px;background:#16241e;padding:6px;object-fit:contain;display:grid;place-items:center;color:#c79cff}
+.tc-row div{flex:1;min-width:0}
+.tc-row strong{display:block;font-size:14px}
+.tc-row small{color:#8fa597;font-size:12px}
+.tc-row i{font-style:normal;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.tc-row .ok{color:#9bf4b8;background:#9bf4b814}.tc-row .wait{color:#ffd48a;background:#ffd48a14}.tc-row .msg{color:#dec4ff;background:#b784ff1f}
+@keyframes ctaFloat{0%,100%{transform:rotate(2deg) translateY(0)}50%{transform:rotate(1deg) translateY(-8px)}}
+@media(max-width:900px){.trader-cta{grid-template-columns:1fr;padding:32px 22px;gap:30px}.trader-cta-card{transform:none;animation:none}}
+@media(max-width:700px){.header-signin{padding:8px 10px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.trader-cta-card{animation:none}}

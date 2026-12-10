@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#030605">
+<title>Your dashboard | FundedFauj</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<div class="app">
+ <aside class="sidebar" aria-label="Dashboard">
+  <a class="brand" href="/"><img src="/assets/brand.svg" alt="FundedFauj"><span class="brand-tag">TRADER</span></a>
+  <nav id="side-nav"></nav>
+  <div class="sidebar-foot">
+   <a class="btn btn-ghost btn-sm" href="/">Browse best picks</a>
+   <div class="user-chip" id="user-chip"></div>
+   <form method="post" action="/auth/logout"><button class="btn btn-ghost btn-sm btn-block" type="submit" data-icon="logout">Sign out</button></form>
+  </div>
+ </aside>
+ <div>
+  <header class="mobile-top">
+   <a href="/"><img class="logo" src="/assets/brand.svg" alt="FundedFauj"></a>
+   <a href="#profile" id="mobile-avatar" aria-label="Your profile"></a>
+  </header>
+  <main class="main" id="view" tabindex="-1" aria-live="polite"></main>
+ </div>
+</div>
+<nav class="tabbar" id="tab-nav" aria-label="Dashboard"></nav>
+<script src="/ui.js"></script>
+<script src="/dashboard.js"></script>
+</body>
+</html>

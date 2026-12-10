@@ -9,11 +9,20 @@
     "name": "ADMIN_LOGIN_LIMIT",
     "namespace_id": "864207531",
     "simple": { "limit": 5, "period": 60 }
+  }, {
+    "name": "USER_WRITE_LIMIT",
+    "namespace_id": "864207532",
+    "simple": { "limit": 30, "period": 60 }
   }],
   "d1_databases": [{
     "binding": "DB",
     "database_name": "fundedfauj-production",
     "database_id": "2f56262c-d0a2-4b69-a03d-84f7276f5e00",
     "migrations_dir": "drizzle"
+  }],
+  // Trader receipt uploads. Create this bucket in Cloudflare R2 before deploying.
+  "r2_buckets": [{
+    "binding": "RECEIPTS",
+    "bucket_name": "fundedfauj-receipts"
   }]
 }

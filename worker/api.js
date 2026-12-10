@@ -1,8 +1,6 @@
 const sessionAge = 7200;
 const cookieName = '__Host-fauj-admin';
 const configured = env => Boolean(env.ADMIN_USER && env.ADMIN_PASSWORD?.length >= 12);
-const digest = async value => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 const sessionToken = req => req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-fauj-admin=([a-f0-9]{64})(?:;|$)/)?.[1];
 const sessionKey = async (token, env) => 'session-' + hex(await digest(JSON.stringify([token, env.ADMIN_USER, env.ADMIN_PASSWORD])));
 const sessionCookie = (token, maxAge) => `${cookieName}=${token}; Max-Age=${maxAge}; Path=/; Secure; HttpOnly; SameSite=Strict`;
@@ -27,7 +25,7 @@ function loginPage(env, message = '', status = 200, headers = {}) {
  const challenge = 'https://challenges.cloudflare.com';
  const widget = enabled ? `<div class="cf-turnstile" data-sitekey="${env.TURNSTILE_SITE_KEY}" data-action="admin-login" data-theme="dark" data-size="flexible"></div>` : '';
  const script = enabled ? `<script src="${challenge}/turnstile/v0/api.js" async defer></script>` : '';
- const policy = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+ const policy = "default-src 'none'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
   + (enabled ? `; script-src ${challenge}; frame-src ${challenge}` : '');
  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin sign-in | FundedFauj</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/polish.css">${script}</head><body class="admin-login"><main class="admin-login-card"><a href="/" class="logo"><img src="/assets/brand.svg" alt="FundedFauj"></a><h1>Admin sign-in</h1><form method="post" action="/admin/login"><label>Admin ID<input name="id" autocomplete="username" required maxlength="256"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label>${widget}${message ? `<p role="alert" class="login-error">${message}</p>` : ''}<button class="button dark" type="submit">Sign in</button></form><a class="text-link" href="/">Back to FundedFauj</a></main></body></html>`, {
   status, headers: {...adminHeaders, 'Content-Security-Policy': policy, ...headers}
@@ -95,25 +93,6 @@ async function signIn(req, env, origin) {
  return adminRedirect(sessionCookie(token, sessionAge));
 }
 const login=()=>json({error:'Administrator sign-in required'},401);
-const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-class RequestError extends Error {
- constructor(message, status = 400) { super(message); this.status = status; }
-}
-// Parse a bounded JSON body; malformed input is a client error, not a 500.
-async function readJson(req, limit) {
- if (!req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) throw new RequestError('Send the data as JSON.', 415);
- if (Number(req.headers.get('Content-Length')) > limit) throw new RequestError('The submission is too large.', 413);
- const text = await req.text();
- if (text.length > limit) throw new RequestError('The submission is too large.', 413);
- try { return JSON.parse(text); } catch { throw new RequestError('The submission is not valid JSON.'); }
-}
-const isRecord = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-const httpsUrl = value => {
- if (typeof value !== 'string' || value.length > 2048) return false;
- try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
-};
-const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value);
-const controlChars = /[\u0000-\u001f\u007f]/;
 const firmFields = ['id','name','mark','order','featured','url','description','offer','code','offerUrl','expires'];
 // Whitelist and validate one catalog entry; unknown fields are dropped.
 function cleanFirm(f, ids) {
@@ -135,6 +114,16 @@ function cleanFirm(f, ids) {
  for (const field of firmFields) if (f[field] !== undefined) clean[field] = typeof f[field] === 'string' && field !== 'description' ? f[field].trim() : f[field];
  return clean;
 }
+// Trader pages get a strict policy: own scripts only, Google profile photos, Google Fonts.
+const appPageHeaders = {
+ 'Content-Type': 'text/html; charset=utf-8',
+ 'Cache-Control': 'no-cache',
+ 'X-Content-Type-Options': 'nosniff',
+ 'X-Frame-Options': 'DENY',
+ 'Referrer-Policy': 'same-origin',
+ 'X-Robots-Tag': 'noindex',
+ 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+};
 const assetCache = new Map();
 const assetBytes = key => {
  if (!assetCache.has(key)) assetCache.set(key, Uint8Array.from(atob(assets[key].data), c => c.charCodeAt(0)));
@@ -237,11 +226,30 @@ if (u.pathname === '/api/catalog') {
  await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('main',JSON.stringify(clean),new Date().toISOString()).run();
  return json({ok:true});
 }
-if (u.pathname === '/api/me') return json({admin:await authorized(req,env)});
+if (u.pathname === '/api/me') {
+ const [admin, user] = await Promise.all([authorized(req,env), currentUser(req,env)]);
+ return json({admin, user: user ? {name:user.name, email:user.email, avatar:user.avatar_url} : null});
+}
+if (u.pathname === '/auth/google') return await googleStart(req, env, u);
+if (u.pathname === '/auth/google/callback') return await googleCallback(req, env, u);
+if (u.pathname === '/auth/logout') return await userLogout(req, env, u);
+if (u.pathname.startsWith('/api/user/')) return await handleUserApi(req, env, u);
+if (u.pathname.startsWith('/api/admin/')) return await handleAdminApi(req, env, u);
 if (u.pathname.startsWith('/api/')) return json({error:'Not found'},404);
 if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed',{status:405,headers:{Allow:'GET, HEAD'}});
 const isAdmin = u.pathname === '/admin' || u.pathname === '/admin/' || u.pathname === '/admin/index.html';
 if (isAdmin && !await authorized(req,env)) return loginPage(env);
+const isDashboard = u.pathname === '/dashboard' || u.pathname === '/dashboard/';
+const isSignin = u.pathname === '/signin' || u.pathname === '/signin/';
+if (isDashboard || isSignin) {
+ const user = await currentUser(req, env);
+ if (isDashboard && !user) return new Response(null,{status:302,headers:{Location:'/signin','Cache-Control':'no-store'}});
+ if (isSignin && user) return new Response(null,{status:302,headers:{Location:'/dashboard','Cache-Control':'no-store'}});
+ const page = assets[isDashboard ? '/dashboard/index.html' : '/signin/index.html'];
+ return new Response(req.method === 'HEAD' ? null : assetBytes(isDashboard ? '/dashboard/index.html' : '/signin/index.html'), {headers:{
+  ...appPageHeaders, ...(isSignin ? {} : {'Cache-Control':'no-store'}), ...(page.etag ? {ETag:page.etag} : {})
+ }});
+}
 const key = isAdmin ? '/admin/index.html' : u.pathname === '/' ? '/index.html' : u.pathname;
 const a = Object.hasOwn(assets,key) ? assets[key] : null;
 if (!a) return new Response('Not found',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}});

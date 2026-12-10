@@ -1,4 +1,27 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-const payoutAssets=['tradeify.svg','fundednext.png','mff.svg','breakout.png','alpha.svg'];
-const assets={};for(const [path,type] of [['index.html','text/html'],['admin/index.html','text/html'],['app.js','text/javascript'],['payouts.js','text/javascript'],['interactions.js','text/javascript'],['energy.js','text/javascript'],['style.css','text/css'],['polish.css','text/css'],['assets/logo.png','image/png'],['assets/brand.svg','image/svg+xml'],...payoutAssets.map(name=>['assets/'+name,name.endsWith('.svg')?'image/svg+xml':'image/png']),...['squad','ftm','instant','fxify'].map(name=>['assets/'+name+'.svg','image/svg+xml'])]){const bytes=fs.readFileSync('dist/'+path);assets['/'+path]={type,etag:'"'+createHash('sha256').update(bytes).digest('hex').slice(0,16)+'"',data:bytes.toString('base64')}}fs.mkdirSync('dist/server',{recursive:true});fs.writeFileSync('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+'const proprSeed='+fs.readFileSync('worker/propr-seed.json','utf8').trim()+';\n'+fs.readFileSync('worker/propr-chain.mjs','utf8')+'\n'+'const riseSeed='+fs.readFileSync('worker/rise-seed.json','utf8').trim()+';\n'+fs.readFileSync('worker/rise-chain.mjs','utf8')+'\n'+fs.readFileSync('worker/payout-feed.js','utf8')+'\n'+fs.readFileSync('worker/api.js','utf8'));
+
+// Static files embedded in the Worker, served at '/' + path.
+const pages = ['index.html', 'admin/index.html', 'dashboard/index.html', 'signin/index.html'];
+const scripts = ['app.js', 'payouts.js', 'interactions.js', 'energy.js', 'ui.js', 'dashboard.js', 'admin.js'];
+const styles = ['style.css', 'polish.css', 'dashboard.css'];
+const images = ['logo.png', 'brand.svg', 'tradeify.svg', 'fundednext.png', 'mff.svg', 'breakout.png', 'alpha.svg', 'squad.svg', 'ftm.svg', 'instant.svg', 'fxify.svg'];
+const typeOf = path => ({html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png'})[path.split('.').pop()];
+
+const assets = {};
+for (const path of [...pages, ...scripts, ...styles, ...images.map(name => 'assets/' + name)]) {
+ const bytes = fs.readFileSync('dist/' + path);
+ assets['/' + path] = {type: typeOf(path), etag: '"' + createHash('sha256').update(bytes).digest('hex').slice(0, 16) + '"', data: bytes.toString('base64')};
+}
+
+// Worker modules are concatenated into one ES module; api.js (with the default export) goes last.
+export const modules = ['worker/http.js', 'worker/schema.js', 'worker/auth-google.js', 'worker/user-api.js', 'worker/admin-api.js',
+ 'worker/propr-chain.mjs', 'worker/rise-chain.mjs', 'worker/payout-feed.js', 'worker/api.js'];
+const source = [
+ 'const assets=' + JSON.stringify(assets) + ';',
+ 'const proprSeed=' + fs.readFileSync('worker/propr-seed.json', 'utf8').trim() + ';',
+ 'const riseSeed=' + fs.readFileSync('worker/rise-seed.json', 'utf8').trim() + ';',
+ ...modules.map(path => fs.readFileSync(path, 'utf8'))
+].join('\n');
+fs.mkdirSync('dist/server', {recursive: true});
+fs.writeFileSync('dist/server/index.js', source);
