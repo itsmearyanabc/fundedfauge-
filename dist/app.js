@@ -68,7 +68,29 @@ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const word=document.
 function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function loadCatalog(){try{const r=await fetch('/api/catalog');if(!r.ok)throw Error();const data=await r.json();firms=data;render()}catch{firms=defaults.map(f=>({...f}));render()}}
 loadCatalog();
-(async()=>{let seen;try{seen=localStorage.getItem('fauj-popup-seen')}catch{return}if(seen)return;const r=await fetch('/api/popup');if(!r.ok)return;const p=await r.json();if(!p.enabled)return;const start=Date.now();let shown=false;const check=()=>{const distance=document.documentElement.scrollHeight-innerHeight;if(shown||modal.open||Date.now()-start<6000||scrollY<Math.max(180,distance*.25))return;shown=true;try{localStorage.setItem('fauj-popup-seen','1')}catch{}clearInterval(timer);removeEventListener('scroll',check);open(`<div class="eyebrow">JOIN THE FAUJ</div><h2 class="modal-title">${escapeHTML(p.title)}</h2><p class="modal-copy">${escapeHTML(p.message)}</p>${p.type==='community'?`<a class="button dark" style="margin-top:22px" href="${escapeHTML(p.url)}" target="_blank" rel="noopener noreferrer">Join our community</a>`:'<form id="visitor-signup" class="signup-form"><label>Name<input name="name" required maxlength="100" autocomplete="given-name"></label><label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label><input name="website" tabindex="-1" autocomplete="off" class="honeypot" aria-hidden="true"><label><input name="consent" type="checkbox" required> I agree to receive FundedFauj updates by email. My name and email will be stored for this purpose.</label><button class="button dark">Sign me up</button><p role="status" id="signup-status"></p></form>'}`);const form=body.querySelector('form');if(form)form.onsubmit=async e=>{e.preventDefault();const status=form.querySelector('#signup-status');const submit=form.querySelector('button');submit.disabled=true;try{const payload=Object.fromEntries(new FormData(form));payload.consent=form.elements.consent.checked;const r=await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});status.textContent=r.ok?'You’re on the list. Thank you!':(await r.json()).error;if(!r.ok)submit.disabled=false}catch{status.textContent='Could not submit. Please retry.';submit.disabled=false}}};const timer=setInterval(check,1000);addEventListener('scroll',check,{passive:true})})().catch(()=>{});
+// Visitor pop-up, driven entirely by the rules saved in the admin desk.
+(async()=>{
+ const r=await fetch('/api/popup');if(!r.ok)return;const p=await r.json();if(!p.enabled)return;
+ const mobile=matchMedia('(max-width: 760px)').matches;
+ if((p.devices==='desktop'&&mobile)||(p.devices==='mobile'&&!mobile))return;
+ const key='fauj-popup',version=p.version||0,frequency=p.frequency||'once';
+ const read=store=>{try{return JSON.parse(store.getItem(key)||'null')}catch{return null}};
+ const last=frequency==='session'?read(sessionStorage):read(localStorage);
+ if(last&&last.v===version){if(frequency==='once'||frequency==='session')return;if(frequency==='days'&&Date.now()-last.at<(p.days||7)*86400000)return}
+ if(p.hideForMembers!==false||p.type==='register'){const me=await fetch('/api/me').then(x=>x.ok?x.json():null).catch(()=>null);if(me?.user)return}
+ const start=Date.now(),delay=(p.delay??6)*1000,depth=(p.scroll??25)/100;let shown=false;
+ const check=()=>{const distance=document.documentElement.scrollHeight-innerHeight;
+  if(shown||modal.open||Date.now()-start<delay||(depth>0&&scrollY<distance*depth))return;
+  shown=true;clearInterval(timer);removeEventListener('scroll',check);
+  const mark=JSON.stringify({v:version,at:Date.now()});try{(frequency==='session'?sessionStorage:localStorage).setItem(key,mark)}catch{}
+  const button=text=>escapeHTML(p.buttonText||text);
+  const action=p.type==='community'?`<a class="button dark" style="margin-top:22px" href="${escapeHTML(p.url)}" target="_blank" rel="noopener noreferrer">${button('Join our community')}</a>`
+   :p.type==='register'?`<a class="button dark" style="margin-top:22px" href="/signin">${button('Continue with Google')}</a>`
+   :`<form id="visitor-signup" class="signup-form"><label>Name<input name="name" required maxlength="100" autocomplete="given-name"></label><label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label><input name="website" tabindex="-1" autocomplete="off" class="honeypot" aria-hidden="true"><label><input name="consent" type="checkbox" required> I agree to receive FundedFauj updates by email. My name and email will be stored for this purpose.</label><button class="button dark">${button('Sign me up')}</button><p role="status" id="signup-status"></p></form>`;
+  open(`<div class="eyebrow">JOIN THE FAUJ</div><h2 class="modal-title">${escapeHTML(p.title)}</h2><p class="modal-copy">${escapeHTML(p.message)}</p>${action}`);
+  const form=body.querySelector('form');if(form)form.onsubmit=async e=>{e.preventDefault();const status=form.querySelector('#signup-status');const submit=form.querySelector('button');submit.disabled=true;try{const payload=Object.fromEntries(new FormData(form));payload.consent=form.elements.consent.checked;const res=await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});status.textContent=res.ok?'You’re on the list. Thank you!':(await res.json()).error;if(!res.ok)submit.disabled=false}catch{status.textContent='Could not submit. Please retry.';submit.disabled=false}}};
+ const timer=setInterval(check,500);addEventListener('scroll',check,{passive:true});check();
+})().catch(()=>{});
 
 // Header and CTA reflect the trader session: "Sign in" becomes "Dashboard" once signed in.
 fetch('/api/me').then(r=>r.ok?r.json():null).then(me=>{if(!me?.user)return;document.querySelectorAll('[data-account-link]').forEach(a=>{a.href='/dashboard';a.textContent=a.dataset.accountLink==='cta'?'Open your dashboard':'Dashboard'})}).catch(()=>{});

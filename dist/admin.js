@@ -7,6 +7,7 @@
   ['purchases', 'Purchases', 'wallet'],
   ['traders', 'Traders', 'users'],
   ['tickets', 'Tickets', 'support'],
+  ['promos', 'Promo codes', 'tag'],
   ['catalog', 'Catalog', 'catalog'],
   ['popup', 'Pop-up', 'megaphone']
  ];
@@ -20,7 +21,7 @@
  function renderChrome(route) {
   const link = ([id, text, icon], cls) => `<a class="${cls}${route === id ? ' active' : ''}" href="#${id}">${icons[icon]}<span>${text}</span>${id === 'tickets' && unreadTickets ? `<span class="nav-badge">${unreadTickets}</span>` : ''}</a>`;
   document.querySelector('#side-nav').innerHTML = '<div class="nav-label">WORKSPACE</div>' + nav.map(item => link(item, 'nav-link')).join('');
-  document.querySelector('#tab-nav').innerHTML = nav.slice(0, 5).map(item => link(item, '')).join('');
+  document.querySelector('#tab-nav').innerHTML = nav.map(item => link(item, '')).join('');
  }
  const topbar = (eyebrow, title, text, actions = '') => `<div class="topbar"><div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1>${text ? `<p>${esc(text)}</p>` : ''}</div>${actions ? `<div class="topbar-actions">${actions}</div>` : ''}</div>`;
  const loading = () => { view.innerHTML = `<div class="view">${skeleton(1, 70)}<div style="height:18px"></div>${skeleton(4, 64)}</div>`; };
@@ -35,20 +36,34 @@
   const by = status => data.purchases.find(row => row.status === status) || {entries: 0, accounts: 0};
   const maxFirm = Math.max(1, ...data.firms.map(f => f.accounts));
   const maxCode = Math.max(1, ...data.codes.map(c => c.accounts));
+  const conversion = data.traders ? Math.round(data.buyers / data.traders * 100) : 0;
+  const spend = data.spend.length ? data.spend.map(s => money(s.total, s.currency)).join(' + ') : money(0);
+  const days = Array.from({length: 14}, (_, i) => new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(0, 10));
+  const perDay = Object.fromEntries(data.signups.map(s => [s.day, s.n]));
+  const maxDay = Math.max(1, ...days.map(d => perDay[d] || 0));
   view.innerHTML = `<div class="view">
-   ${topbar('EDITORIAL DESK', 'Overview', 'Who signed up, what they bought and what needs your attention.', `<a class="btn btn-primary" href="#purchases">${icons.check}Review purchases</a>`)}
+   ${topbar('EDITORIAL DESK', 'Overview', 'Who signed up, who bought, which codes work and what needs your attention.', `<a class="btn btn-ghost" href="/api/admin/traders.csv">${icons.download}Traders CSV</a><a class="btn btn-primary" href="#purchases">${icons.check}Review purchases</a>`)}
    <div class="stats">
-    <div class="stat"><div class="label">${icons.users}Traders</div><div class="value">${data.traders}</div><div class="hint">+${data.newTraders} in the last 7 days</div></div>
-    <div class="stat violet"><div class="label">${icons.shield}Verified accounts</div><div class="value">${by('verified').accounts || 0}</div><div class="hint">${by('verified').entries} entries</div></div>
+    <div class="stat"><div class="label">${icons.users}Signed up</div><div class="value">${data.traders}</div><div class="hint">+${data.newTraders} in the last 7 days</div></div>
+    <div class="stat violet"><div class="label">${icons.wallet}Bought an account</div><div class="value">${data.buyers}</div><div class="hint">${conversion}% of sign-ups</div></div>
     <div class="stat amber"><div class="label">${icons.clock}Awaiting review</div><div class="value">${by('pending').entries}</div><div class="hint">${by('pending').accounts || 0} accounts</div></div>
     <div class="stat blue"><div class="label">${icons.support}Open tickets</div><div class="value">${data.openTickets}</div><div class="hint">${data.unreadTickets} need a reply</div></div>
    </div>
+   <div class="stats">
+    <div class="stat"><div class="label">${icons.shield}Verified accounts</div><div class="value">${by('verified').accounts || 0}</div><div class="hint">${by('verified').entries} entries</div></div>
+    <div class="stat violet"><div class="label">${icons.chart}Accounts logged</div><div class="value">${(by('pending').accounts || 0) + (by('verified').accounts || 0)}</div><div class="hint">${by('rejected').entries} rejected entries</div></div>
+    <div class="stat amber"><div class="label">${icons.tag}Trader spend</div><div class="value" style="font-size:22px">${spend}</div><div class="hint">Excludes rejected entries</div></div>
+    <div class="stat blue"><div class="label">${icons.mail}Email signups</div><div class="value">${data.leads}</div><div class="hint">From the visitor pop-up</div></div>
+   </div>
+   <section class="card" style="margin-bottom:18px"><div class="card-head"><h2>Sign-ups, last 14 days</h2><a href="#traders">All traders</a></div>
+    <div class="spark-bars" role="img" aria-label="Daily sign-ups for the last 14 days">${days.map(d => `<div title="${date(d)}: ${perDay[d] || 0}"><span style="height:${Math.max(4, (perDay[d] || 0) / maxDay * 100)}%"></span><small>${d.slice(8)}</small></div>`).join('')}</div>
+   </section>
    <div class="grid grid-2">
     <section class="card"><div class="card-head"><h2>Latest purchases</h2><a href="#purchases">All purchases</a></div>
      ${data.recent.length ? `<div class="timeline">${data.recent.map(p => `<div class="timeline-item"><span class="ico">${icons.wallet}</span><div style="flex:1"><p><strong>${esc(p.trader_name || p.trader_email)}</strong> logged ${esc(p.firm_name)} ×${p.quantity}</p><small>${ago(p.created_at)}</small></div>${chip(p.status)}</div>`).join('')}</div>` : '<p class="fine">No purchases logged yet.</p>'}
     </section>
-    <section class="card"><div class="card-head"><h2>Accounts by firm</h2></div>
-     ${data.firms.length ? `<div class="bar-list">${data.firms.map(f => `<div class="bar-row"><div><span>${esc(f.firm_name)}</span><strong>${f.accounts}</strong></div><div class="bar"><span style="width:${f.accounts / maxFirm * 100}%"></span></div></div>`).join('')}</div>` : '<p class="fine">Data appears once traders log accounts.</p>'}
+    <section class="card"><div class="card-head"><h2>Accounts by platform</h2><a href="#promos">Promo codes</a></div>
+     ${data.firms.length ? `<div class="bar-list">${data.firms.map(f => `<div class="bar-row"><div><span>${esc(f.firm_name)}</span><strong>${f.accounts} · ${f.traders} ${f.traders === 1 ? 'trader' : 'traders'}</strong></div><div class="bar"><span style="width:${f.accounts / maxFirm * 100}%"></span></div></div>`).join('')}</div>` : '<p class="fine">Data appears once traders log accounts.</p>'}
      <div class="card-head" style="margin:24px 0 14px"><h2>Top promo codes</h2></div>
      ${data.codes.length ? `<div class="bar-list">${data.codes.map(c => `<div class="bar-row"><div><span class="code">${esc(c.promo_code)}</span><strong>${c.accounts}</strong></div><div class="bar"><span style="width:${c.accounts / maxCode * 100}%"></span></div></div>`).join('')}</div>` : '<p class="fine">No promo codes recorded yet.</p>'}
     </section>
@@ -110,16 +125,68 @@
   const q = filters.traders.q;
   const {traders: rows} = await api('/api/admin/traders' + (q ? '?q=' + encodeURIComponent(q) : ''));
   view.innerHTML = `<div class="view">
-   ${topbar('TRADERS', 'Registered traders', `${rows.length} ${rows.length === 1 ? 'trader' : 'traders'} signed in with Google.`)}
+   ${topbar('TRADERS', 'Registered traders', `${rows.length} ${rows.length === 1 ? 'trader' : 'traders'} · ${rows.filter(t => t.accounts > 0).length} bought at least one account. Click a trader to see everything they did.`, `<a class="btn btn-ghost" href="/api/admin/traders.csv">${icons.download}Export CSV</a>`)}
    <div class="toolbar">${searchBox('traders', q, 'Search name, email or phone')}</div>
    ${rows.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Trader</th><th>Contact</th><th>Accounts</th><th>Open tickets</th><th>Joined</th><th>Status</th></tr></thead><tbody>
-    ${rows.map(t => `<tr><td><div style="display:flex;gap:10px;align-items:center">${avatar(t.avatar_url, t.name, 32)}<div><span class="cell-strong">${esc(t.name || '—')}</span><span class="cell-sub">${esc(t.email)}</span></div></div></td>
+    ${rows.map(t => `<tr class="clickable" data-trader-row="${t.id}"><td><div style="display:flex;gap:10px;align-items:center">${avatar(t.avatar_url, t.name, 32)}<div><span class="cell-strong">${esc(t.name || '—')}</span><span class="cell-sub">${esc(t.email)}</span></div></div></td>
      <td><span class="cell-strong">${esc(t.phone || '—')}</span><span class="cell-sub">${esc(t.country)}</span></td>
      <td><span class="cell-strong">${t.accounts}</span><span class="cell-sub">${t.entries} entries</span></td><td>${t.open_tickets}</td>
      <td><span class="cell-strong">${date(t.created_at)}</span><span class="cell-sub">Last seen ${ago(t.last_login_at)}</span></td>
-     <td><button class="btn btn-sm ${t.status === 'active' ? 'btn-ghost' : 'btn-danger'}" data-trader="${t.id}" data-next="${t.status === 'active' ? 'blocked' : 'active'}" title="${t.status === 'active' ? 'Suspend this trader' : 'Restore access'}">${esc(label(t.status))}</button></td></tr>`).join('')}
+     <td>${chip(t.status)}</td></tr>`).join('')}
    </tbody></table></div>` : empty('users', 'No traders yet', q ? 'No one matches that search.' : 'Traders appear here after they sign in with Google.')}
   </div>`;
+  view.querySelectorAll('[data-trader-row]').forEach(row => row.addEventListener('click', () => openTrader(row.dataset.traderRow)));
+ }
+ async function openTrader(id) {
+  let data;
+  try { data = await api('/api/admin/traders/' + id); } catch (error) { return handleError(error); }
+  const {trader: t, purchases: entries, tickets: tix, activeSessions} = data;
+  const accounts = entries.filter(p => p.status !== 'rejected').reduce((sum, p) => sum + p.quantity, 0);
+  const panel = drawer({
+   title: t.name || t.email, subtitle: `${t.email} · joined ${date(t.created_at)}`,
+   content: `<div style="display:flex;gap:14px;align-items:center;margin-bottom:18px">${avatar(t.avatar_url, t.name, 56)}<div>${chip(t.status)} <span class="chip plain closed">${activeSessions} active ${activeSessions === 1 ? 'session' : 'sessions'}</span><div class="fine" style="margin-top:6px">Last seen ${ago(t.last_login_at)} · ${t.onboarded ? 'finished onboarding' : 'has not finished onboarding'}</div></div></div>
+    <div class="facts">
+     <div><span>Phone / WhatsApp</span><strong>${esc(t.phone || '—')}</strong></div>
+     <div><span>Country</span><strong>${esc(t.country || '—')}</strong></div>
+     <div><span>Accounts bought</span><strong>${accounts} across ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}</strong></div>
+    </div>
+    <h3 style="font-size:15px;margin:24px 0 12px">Purchases</h3>
+    ${entries.length ? `<div class="list">${entries.map(p => `<div class="code-card">${firmLogo(p.firm_id, p.firm_name)}<div class="grow"><strong>${esc(p.firm_name)}${p.account_size != null ? ' · ' + size(p.account_size) : ''} ×${p.quantity}</strong><small>${date(p.purchased_at)} · ${money(p.price, p.currency)}${p.promo_code ? ' · code ' + esc(p.promo_code) : ''}${p.order_id ? ' · order ' + esc(p.order_id) : ''}</small></div>${chip(p.status)}</div>`).join('')}</div>` : '<p class="fine">No purchases logged.</p>'}
+    <h3 style="font-size:15px;margin:24px 0 12px">Tickets</h3>
+    ${tix.length ? `<div class="list">${tix.map(x => `<a class="ticket-row" href="#tickets/${x.id}" data-close><span class="dot ${x.admin_unread ? '' : 'read'}"></span><div class="body"><h3>${esc(x.subject)}</h3><div class="meta"><span>${esc(label(x.category))}</span><span>${ago(x.updated_at)}</span></div></div>${chip(x.status)}</a>`).join('')}</div>` : '<p class="fine">No tickets.</p>'}`,
+   footer: `<span class="form-error" role="alert"></span><a class="btn btn-ghost" href="mailto:${esc(t.email)}">${icons.mail}Email</a><button class="btn ${t.status === 'active' ? 'btn-danger' : 'btn-primary'}" data-trader="${t.id}" data-next="${t.status === 'active' ? 'blocked' : 'active'}">${t.status === 'active' ? 'Suspend trader' : 'Restore access'}</button>`
+  });
+  panel.root.querySelector('[data-trader]').addEventListener('click', () => setTimeout(panel.close, 50));
+ }
+
+ // ---------- Promo codes ----------
+ async function promos() {
+  loading();
+  const [catalogData, {usage}] = await Promise.all([api('/api/catalog'), api('/api/admin/promo-usage')]);
+  firms = catalogData;
+  const used = (firm, code) => usage.filter(u => u.firm_id === firm.id && (!code || u.promo_code === code)).reduce((sum, u) => sum + u.accounts, 0);
+  const sorted = firms.map((f, i) => ({f, i})).sort((a, b) => a.f.order - b.f.order);
+  view.innerHTML = `<div class="view">
+   ${topbar('PROMO CODES', 'Which code for which platform', 'Set the code, offer and auto-apply link for each prop firm. Traders see these on the homepage, in their dashboard and pre-filled when they log a purchase.', `<button class="btn btn-primary" id="save-promos">${icons.check}Save codes</button>`)}
+   ${sorted.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Platform</th><th>Promo code</th><th>Offer shown to traders</th><th>Auto-apply / package URL</th><th>Expires</th><th>Accounts logged</th></tr></thead><tbody>
+    ${sorted.map(({f, i}) => `<tr data-promo="${i}"><td><div style="display:flex;gap:10px;align-items:center">${firmLogo(f.id, f.name)}<span class="cell-strong">${esc(f.name)}</span></div></td>
+     <td><input class="input" data-field="code" maxlength="80" value="${esc(f.code || '')}" placeholder="No code" style="min-width:120px;text-transform:uppercase"></td>
+     <td><input class="input" data-field="offer" maxlength="300" value="${esc(f.offer || '')}" placeholder="e.g. 20% off all challenges" style="min-width:220px"></td>
+     <td><input class="input" data-field="offerUrl" type="url" value="${esc(f.offerUrl || '')}" placeholder="https://…" style="min-width:200px"></td>
+     <td><input class="input" data-field="expires" type="date" value="${esc(f.expires || '')}"></td>
+     <td><span class="cell-strong">${used(f)}</span><span class="cell-sub">${f.code ? used(f, f.code.toUpperCase()) + ' with ' + esc(f.code.toUpperCase()) : 'no code set'}</span></td></tr>`).join('')}
+   </tbody></table></div><p class="fine" style="margin-top:12px">Add or remove platforms on the Catalog page. A code alone cannot force a discount on a partner’s site; use the partner’s auto-apply URL when they provide one.</p>`
+   : empty('tag', 'No platforms yet', 'Add prop firms on the Catalog page first.', '<a class="btn btn-primary" href="#catalog">Open catalog</a>')}
+  </div>`;
+  view.querySelector('#save-promos')?.addEventListener('click', async event => {
+   view.querySelectorAll('[data-promo]').forEach(row => {
+    const firm = firms[Number(row.dataset.promo)];
+    row.querySelectorAll('[data-field]').forEach(input => { firm[input.dataset.field] = input.dataset.field === 'code' ? input.value.trim().toUpperCase() : input.value.trim(); });
+   });
+   event.currentTarget.disabled = true;
+   try { await api('/api/catalog', {method: 'PUT', body: firms}); toast('Promo codes saved.'); promos().catch(handleError); }
+   catch (error) { handleError(error); event.currentTarget.disabled = false; }
+  });
  }
 
  // ---------- Tickets ----------
@@ -226,32 +293,60 @@
  async function popup() {
   loading();
   const [settings, leads] = await Promise.all([api('/api/popup'), api('/api/leads')]);
+  const s = {type: 'register', delay: 6, scroll: 25, frequency: 'once', days: 7, devices: 'all', hideForMembers: true, ...settings};
+  const option = (value, current, text) => `<option value="${value}" ${String(current) === String(value) ? 'selected' : ''}>${text}</option>`;
   view.innerHTML = `<div class="view">
-   ${topbar('VISITOR POP-UP', 'Pop-up & email signups', 'Shown once per browser after 6 seconds and 25% scroll on the homepage.')}
+   ${topbar('VISITOR POP-UP', 'Pop-up rules & email signups', 'Choose what the pop-up says, when it appears and how often each visitor sees it.')}
    <div class="grid grid-2">
     <section class="card"><form id="popup-form" class="form-grid">
-     <div class="field span-2"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="enabled" ${settings.enabled ? 'checked' : ''}> Pop-up enabled</label></div>
-     <div class="field span-2"><label for="pp-type">Type</label><select class="input" id="pp-type" name="type"><option value="community" ${settings.type === 'community' ? 'selected' : ''}>Community invitation</option><option value="signup" ${settings.type === 'signup' ? 'selected' : ''}>Name and email signup</option></select></div>
-     <div class="field span-2"><label for="pp-title">Title</label><input class="input" id="pp-title" name="title" maxlength="120" required value="${esc(settings.title || '')}"></div>
-     <div class="field span-2"><label for="pp-msg">Message</label><textarea class="input" id="pp-msg" name="message" maxlength="500" required>${esc(settings.message || '')}</textarea></div>
-     <div class="field span-2"><label for="pp-url">Community HTTPS URL</label><input class="input" id="pp-url" name="url" type="url" value="${esc(settings.url || '')}" placeholder="https://t.me/…"></div>
+     <div class="field span-2"><label style="display:flex;gap:10px;align-items:center;font-size:15px"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Pop-up is live on the homepage</label></div>
+     <div class="form-section">CONTENT</div>
+     <div class="field span-2"><label for="pp-type">Pop-up type</label><select class="input" id="pp-type" name="type">${option('register', s.type, 'Register with Google (sends to sign-in)')}${option('signup', s.type, 'Name + email signup form')}${option('community', s.type, 'Community invite (Telegram, WhatsApp, Discord…)')}</select></div>
+     <div class="field span-2"><label for="pp-title">Title</label><input class="input" id="pp-title" name="title" maxlength="120" required value="${esc(s.title || '')}" placeholder="Bought with a Fauj code?"></div>
+     <div class="field span-2"><label for="pp-msg">Message</label><textarea class="input" id="pp-msg" name="message" maxlength="500" required placeholder="Register your accounts and get priority support.">${esc(s.message || '')}</textarea></div>
+     <div class="field"><label for="pp-btn">Button text <span class="hint">(optional)</span></label><input class="input" id="pp-btn" name="buttonText" maxlength="40" value="${esc(s.buttonText || '')}" placeholder="Default for the type"></div>
+     <div class="field" id="pp-url-field"><label for="pp-url">Community HTTPS URL</label><input class="input" id="pp-url" name="url" type="url" value="${esc(s.url || '')}" placeholder="https://t.me/…"></div>
+     <div class="form-section">WHEN IT APPEARS</div>
+     <div class="field"><label for="pp-delay">After (seconds on page)</label><input class="input" id="pp-delay" name="delay" type="number" min="0" max="120" value="${s.delay}"></div>
+     <div class="field"><label for="pp-scroll">And after scrolling (% of page)</label><input class="input" id="pp-scroll" name="scroll" type="number" min="0" max="100" value="${s.scroll}"><span class="hint">0 = no scroll needed</span></div>
+     <div class="field"><label for="pp-devices">Devices</label><select class="input" id="pp-devices" name="devices">${option('all', s.devices, 'Desktop and mobile')}${option('desktop', s.devices, 'Desktop only')}${option('mobile', s.devices, 'Mobile only')}</select></div>
+     <div class="field"><label for="pp-freq">How often per visitor</label><select class="input" id="pp-freq" name="frequency">${option('once', s.frequency, 'Once (until you change the pop-up)')}${option('days', s.frequency, 'Once every few days')}${option('session', s.frequency, 'Once per visit')}${option('always', s.frequency, 'Every page load')}</select></div>
+     <div class="field" id="pp-days-field"><label for="pp-days">Days between shows</label><input class="input" id="pp-days" name="days" type="number" min="1" max="90" value="${s.days}"></div>
+     <div class="field span-2"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="hideForMembers" ${s.hideForMembers !== false ? 'checked' : ''}> Don’t show to traders who are already signed in</label></div>
+     <p class="fine span-2">Saving a change counts as a new pop-up, so visitors who dismissed the old one can see it again.</p>
      <div class="span-2"><button class="btn btn-primary" type="submit">${icons.check}Save pop-up</button></div>
     </form></section>
-    <section class="card"><div class="card-head"><h2>Email signups</h2><span class="chip plain closed">${leads.length}</span></div>
-     ${leads.length ? `<div class="list">${leads.map(row => { const p = JSON.parse(row.payload); return `<div class="code-card"><span class="avatar">${esc((p.name || '?').charAt(0).toUpperCase())}</span><div class="grow"><strong>${esc(p.name)}</strong><small>${esc(p.email)} · ${ago(row.updated_at)}</small></div></div>`; }).join('')}</div>` : '<p class="fine">No signups yet.</p>'}
-    </section>
+    <div class="grid" style="align-content:start">
+     <section class="card"><div class="card-head"><h2>Preview</h2><span class="chip ${s.enabled ? 'verified' : 'closed'}" id="pp-live">${s.enabled ? 'Live' : 'Off'}</span></div><div class="popup-preview" id="pp-preview"></div><p class="fine" id="pp-rule" style="margin-top:12px"></p></section>
+     <section class="card"><div class="card-head"><h2>Email signups</h2><span class="chip plain closed">${leads.length}</span></div>
+      ${leads.length ? `<div class="list">${leads.map(row => { const p = JSON.parse(row.payload); return `<div class="code-card"><span class="avatar">${esc((p.name || '?').charAt(0).toUpperCase())}</span><div class="grow"><strong>${esc(p.name)}</strong><small>${esc(p.email)} · ${ago(row.updated_at)}</small></div></div>`; }).join('')}</div>` : '<p class="fine">No signups yet. They come from the “Name + email signup form” pop-up type.</p>'}
+     </section>
+    </div>
    </div></div>`;
-  view.querySelector('#popup-form').addEventListener('submit', async event => {
+  const form = view.querySelector('#popup-form');
+  const sync = () => {
+   const v = formData(form);
+   view.querySelector('#pp-url-field').hidden = v.type !== 'community';
+   view.querySelector('#pp-days-field').hidden = v.frequency !== 'days';
+   const defaults = {register: 'Continue with Google', signup: 'Sign me up', community: 'Join our community'};
+   view.querySelector('#pp-preview').innerHTML = `<div class="eyebrow" style="font-size:11px;letter-spacing:.14em;color:var(--mint);font-weight:700">JOIN THE FAUJ</div><h3>${esc(v.title || 'Your title')}</h3><p>${esc(v.message || 'Your message')}</p>${v.type === 'signup' ? '<div class="pv-fields"><span>Name</span><span>Email</span></div>' : ''}<span class="btn btn-primary btn-sm">${esc(v.buttonText || defaults[v.type])}</span>`;
+   const often = {once: 'once per visitor', days: `at most every ${v.days || 7} days`, session: 'once per visit', always: 'on every page load'}[v.frequency];
+   view.querySelector('#pp-rule').textContent = `Shows ${often}, after ${v.delay || 0}s${Number(v.scroll) ? ` and ${v.scroll}% scroll` : ''}, on ${({all: 'all devices', desktop: 'desktop only', mobile: 'mobile only'})[v.devices]}${form.hideForMembers.checked ? ', hidden for signed-in traders' : ''}.`;
+  };
+  form.addEventListener('input', sync); sync();
+  form.addEventListener('submit', async event => {
    event.preventDefault();
-   const form = event.currentTarget;
-   const body = formData(form); body.enabled = form.enabled.checked;
-   try { await api('/api/popup', {method: 'PUT', body}); toast('Pop-up saved.'); }
+   if (!form.reportValidity()) return;
+   const body = formData(form);
+   body.enabled = form.enabled.checked; body.hideForMembers = form.hideForMembers.checked;
+   for (const key of ['delay', 'scroll', 'days']) body[key] = Number(body[key]);
+   try { await api('/api/popup', {method: 'PUT', body}); toast('Pop-up saved.'); view.querySelector('#pp-live').className = 'chip ' + (body.enabled ? 'verified' : 'closed'); view.querySelector('#pp-live').textContent = body.enabled ? 'Live' : 'Off'; }
    catch (error) { handleError(error); }
   });
  }
 
  // ---------- Router ----------
- const pages = {overview, purchases, traders, tickets, catalog, popup};
+ const pages = {overview, purchases, traders, tickets, promos, catalog, popup};
  function route() {
   const [page, id] = (location.hash.slice(1) || 'overview').split('/');
   const current = pages[page] ? page : 'overview';

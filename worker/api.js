@@ -177,11 +177,24 @@ if (u.pathname === '/api/popup') {
  if (!await authorized(req,env)) return login();
  if (req.headers.get('Origin') !== u.origin) return json({error:'Invalid origin'},403);
  const p = await readJson(req, 8192);
- if (!isRecord(p) || !['community','signup'].includes(p.type) ||
+ if (!isRecord(p) || !['community','signup','register'].includes(p.type) ||
   typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120 ||
   typeof p.message !== 'string' || p.message.length > 500) return json({error:'Enter a pop-up type, a title of up to 120 characters and a message of up to 500.'},400);
  if (p.type === 'community' && !httpsUrl(p.url)) return json({error:'Use an HTTPS community URL'},400);
- const clean = {enabled:p.enabled === true, type:p.type, title:p.title.trim(), message:p.message.trim(), url:p.type === 'community' ? p.url : '', delay:6};
+ const whole = (value, label, min, max, fallback) => {
+  if (value == null || value === '') return fallback;
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < min || number > max) throw new RequestError(`${label} must be a whole number from ${min} to ${max}.`);
+  return number;
+ };
+ const previous = await env.DB.prepare('SELECT payload FROM catalog WHERE id = ?').bind('popup').first();
+ // Visitor rules: show after delay seconds AND scroll percent, on chosen devices, at most as often as frequency allows.
+ const clean = {enabled:p.enabled === true, type:p.type, title:p.title.trim(), message:p.message.trim(), url:p.type === 'community' ? p.url : '',
+  buttonText: textField(p.buttonText, 'Button text', 40),
+  delay: whole(p.delay, 'Delay', 0, 120, 6), scroll: whole(p.scroll, 'Scroll depth', 0, 100, 25),
+  frequency: oneOf(p.frequency, 'frequency', ['once','session','days','always'], 'once'), days: whole(p.days, 'Days between shows', 1, 90, 7),
+  devices: oneOf(p.devices, 'devices', ['all','desktop','mobile'], 'all'), hideForMembers: p.hideForMembers !== false,
+  version: (previous ? (JSON.parse(previous.payload).version || 0) : 0) + 1};
  await env.DB.prepare('INSERT INTO catalog (id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind('popup',JSON.stringify(clean),new Date().toISOString()).run();
  return json({ok:true});
 }

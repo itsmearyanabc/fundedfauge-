@@ -32,7 +32,8 @@ async function handleAdminApi(req, env, u) {
 
  if (path === '/overview' && req.method === 'GET') {
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-  const [traders, newTraders, byStatus, tickets, unread, firms, codes, recent] = await Promise.all([
+  const twoWeeksAgo = new Date(Date.now() - 13 * 86400000).toISOString().slice(0, 10);
+  const [traders, newTraders, byStatus, tickets, unread, firms, codes, recent, buyers, spend, signups, leads] = await Promise.all([
    env.DB.prepare('SELECT COUNT(*) AS n FROM users').first(),
    env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?').bind(weekAgo).first(),
    env.DB.prepare('SELECT status, COUNT(*) AS entries, SUM(quantity) AS accounts FROM purchases GROUP BY status').all(),
@@ -40,10 +41,21 @@ async function handleAdminApi(req, env, u) {
    env.DB.prepare('SELECT COUNT(*) AS n FROM tickets WHERE admin_unread = 1').first(),
    env.DB.prepare("SELECT firm_name, SUM(quantity) AS accounts, COUNT(DISTINCT user_id) AS traders FROM purchases WHERE status != 'rejected' GROUP BY firm_name ORDER BY accounts DESC LIMIT 8").all(),
    env.DB.prepare("SELECT promo_code, SUM(quantity) AS accounts FROM purchases WHERE status != 'rejected' AND promo_code != '' GROUP BY promo_code ORDER BY accounts DESC LIMIT 8").all(),
-   env.DB.prepare('SELECT purchases.id, purchases.firm_name, purchases.quantity, purchases.status, purchases.created_at, users.name AS trader_name, users.email AS trader_email FROM purchases JOIN users ON users.id = purchases.user_id ORDER BY purchases.created_at DESC LIMIT 6').all()
+   env.DB.prepare('SELECT purchases.id, purchases.firm_name, purchases.quantity, purchases.status, purchases.created_at, users.name AS trader_name, users.email AS trader_email FROM purchases JOIN users ON users.id = purchases.user_id ORDER BY purchases.created_at DESC LIMIT 6').all(),
+   env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS n FROM purchases WHERE status != 'rejected'").first(),
+   env.DB.prepare("SELECT currency, SUM(price) AS total FROM purchases WHERE status != 'rejected' AND price IS NOT NULL GROUP BY currency").all(),
+   env.DB.prepare('SELECT substr(created_at,1,10) AS day, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY day ORDER BY day').bind(twoWeeksAgo).all(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM catalog WHERE id LIKE 'lead-%'").first()
   ]);
   return json({traders: traders.n, newTraders: newTraders.n, purchases: byStatus.results, openTickets: tickets.n,
-   unreadTickets: unread.n, firms: firms.results, codes: codes.results, recent: recent.results});
+   unreadTickets: unread.n, firms: firms.results, codes: codes.results, recent: recent.results,
+   buyers: buyers.n, spend: spend.results, signups: signups.results, leads: leads.n});
+ }
+
+ // Promo codes are managed per platform in the catalog; this reports how often each was used.
+ if (path === '/promo-usage' && req.method === 'GET') {
+  const rows = await env.DB.prepare("SELECT firm_id, promo_code, SUM(quantity) AS accounts, COUNT(DISTINCT user_id) AS traders FROM purchases WHERE status != 'rejected' GROUP BY firm_id, promo_code").all();
+  return json({usage: rows.results});
  }
 
  if (path === '/traders' && req.method === 'GET') {
@@ -55,6 +67,25 @@ async function handleAdminApi(req, env, u) {
    FROM users ${q ? "WHERE users.email LIKE ? ESCAPE '\\' OR users.name LIKE ? ESCAPE '\\' OR users.phone LIKE ? ESCAPE '\\'" : ''} ORDER BY users.created_at DESC LIMIT 1000`)
    .bind(...(q ? Array(3).fill(likeTerm(q)) : [])).all();
   return json({traders: rows.results});
+ }
+ if ((match = path.match(/^\/traders\/([0-9a-f-]{36})$/)) && req.method === 'GET') {
+  const trader = await env.DB.prepare('SELECT id,email,name,avatar_url,phone,country,status,onboarded,created_at,last_login_at FROM users WHERE id = ?').bind(match[1]).first();
+  if (!trader) return json({error: 'Trader not found.'}, 404);
+  const [purchases, tickets, sessions] = await Promise.all([
+   env.DB.prepare('SELECT * FROM purchases WHERE user_id = ? ORDER BY purchased_at DESC, created_at DESC').bind(trader.id).all(),
+   env.DB.prepare('SELECT id,category,subject,status,priority,admin_unread,created_at,updated_at FROM tickets WHERE user_id = ? ORDER BY updated_at DESC').bind(trader.id).all(),
+   env.DB.prepare('SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ? AND expires_at > ?').bind(trader.id, now).first()
+  ]);
+  return json({trader, activeSessions: sessions.n, purchases: purchases.results.map(({receipt_key, ...row}) => ({...row, has_receipt: Boolean(receipt_key)})), tickets: tickets.results});
+ }
+ if (path === '/traders.csv' && req.method === 'GET') {
+  const rows = (await env.DB.prepare(`SELECT users.created_at, users.name, users.email, users.phone, users.country, users.status, users.last_login_at,
+   (SELECT COUNT(*) FROM purchases WHERE purchases.user_id = users.id) AS entries,
+   (SELECT COALESCE(SUM(quantity),0) FROM purchases WHERE purchases.user_id = users.id AND status != 'rejected') AS accounts,
+   (SELECT COUNT(*) FROM tickets WHERE tickets.user_id = users.id) AS tickets FROM users ORDER BY users.created_at DESC`).all()).results;
+  const columns = ['created_at','name','email','phone','country','status','last_login_at','entries','accounts','tickets'];
+  const csv = [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
+  return new Response('\ufeff' + csv, {headers: {'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="fundedfauj-traders-${now.slice(0, 10)}.csv"`}});
  }
  if ((match = path.match(/^\/traders\/([0-9a-f-]{36})$/)) && req.method === 'PATCH') {
   const input = await readJson(req, 1024);

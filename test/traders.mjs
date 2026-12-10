@@ -168,3 +168,42 @@ assert.match(out.headers.get('Set-Cookie'), /Max-Age=0/);
 assert.equal((await call('/api/user/profile', {cookie: again})).status, 401);
 assert.equal((await call('/api/user/profile', {cookie: asha})).status, 200, 'other sessions stay signed in');
 console.log('PASS: suspension revokes sessions and blocks sign-in, sign-out');
+
+// Admin insights: funnel, trader profile, exports and promo usage.
+const insights = await (await call('/api/admin/overview', {cookie: admin})).json();
+assert.equal(insights.buyers, 1);
+assert.equal(insights.signups.reduce((sum, day) => sum + day.n, 0), 2);
+assert.deepEqual(insights.spend, [{currency: 'USD', total: 1099}]);
+const ashaId = (await env.DB.prepare("SELECT id FROM users WHERE email='asha@example.com'").first()).id;
+const profile = await (await call('/api/admin/traders/' + ashaId, {cookie: admin})).json();
+assert.equal(profile.trader.phone, '+91 98765 43210');
+assert.equal(profile.purchases.length, 2);
+assert.equal(profile.tickets.length, 1);
+assert.equal(profile.activeSessions, 1);
+assert.equal('receipt_key' in profile.purchases[0], false);
+assert.equal((await call('/api/admin/traders/' + ashaId, {cookie: asha})).status, 401);
+const tradersCsv = new TextDecoder().decode(await (await call('/api/admin/traders.csv', {cookie: admin})).arrayBuffer());
+assert.match(tradersCsv, /^created_at,name,email,phone,country,status,last_login_at,entries,accounts,tickets\r\n/);
+assert.match(tradersCsv, /asha@example\.com,'\+91 98765 43210,India,active/);
+const usage = (await (await call('/api/admin/promo-usage', {cookie: admin})).json()).usage;
+assert.deepEqual(usage.find(u => u.firm_id === 'squad'), {firm_id: 'squad', promo_code: 'WEBHUB', accounts: 3, traders: 1});
+console.log('PASS: admin funnel (sign-ups, buyers, spend), trader profile, traders CSV, promo usage per platform');
+
+// Pop-up rules are validated and versioned.
+const rules = {enabled: true, type: 'register', title: 'Bought with a Fauj code?', message: 'Register your accounts.', delay: 10, scroll: 40, frequency: 'days', days: 3, devices: 'mobile', hideForMembers: true, buttonText: 'Register now'};
+assert.equal((await call('/api/popup', {method: 'PUT', cookie: admin, body: rules})).status, 200);
+let saved = await (await call('/api/popup')).json();
+assert.deepEqual({...saved, version: undefined}, {...rules, url: '', version: undefined});
+assert.equal(saved.version, 1);
+await call('/api/popup', {method: 'PUT', cookie: admin, body: {...rules, delay: '0'}});
+saved = await (await call('/api/popup')).json();
+assert.equal(saved.version, 2, 'each save re-arms the pop-up for visitors');
+assert.equal(saved.delay, 0);
+for (const bad of [{delay: 500}, {scroll: -1}, {frequency: 'hourly'}, {days: 0}, {devices: 'tv'}, {buttonText: 'x'.repeat(41)}, {type: 'spam'}]) {
+ assert.equal((await call('/api/popup', {method: 'PUT', cookie: admin, body: {...rules, ...bad}})).status, 400, JSON.stringify(bad));
+}
+const legacy = await (await call('/api/popup', {method: 'PUT', cookie: admin, body: {enabled: true, type: 'signup', title: 'Join', message: 'Updates'}})).json();
+assert.equal(legacy.ok, true);
+saved = await (await call('/api/popup')).json();
+assert.deepEqual([saved.delay, saved.scroll, saved.frequency, saved.devices, saved.hideForMembers], [6, 25, 'once', 'all', true]);
+console.log('PASS: pop-up rules (type, delay, scroll, frequency, devices, members) validated with defaults and versioning');
