@@ -52,8 +52,11 @@ unique buyers, entries and spend, with a chart of verified vs pending.
   by trader, email, order ID or code.
 - Tick rows to **verify or reject in bulk**.
 - Click a row for the full entry: checkout name and email, order ID, code, price, purchase date,
-  trading login ID and the trader's notes. It warns about **duplicate order IDs**. Add a note
-  the trader will see, then **Verify**, **Reject** or **Back to pending**.
+  trading login ID and the trader's notes. It warns about **duplicate order IDs**. Pick a
+  ready-made reason (Different code used, Order ID not found, Checkout email doesn't match,
+  Duplicate, Bought before joining) or write a note, then **Verify**, **Reject** or **Back to pending**.
+- **Verify unlocks the member's rulebook** for that firm, model and size. Rejecting or moving
+  back to pending removes the unlock unless another verified purchase still needs it.
 - **Export CSV** for reconciling with each firm's affiliate report.
 
 ## Tickets
@@ -63,6 +66,9 @@ unique buyers, entries and spend, with a chart of verified vs pending.
 - Reply with one click using **canned replies** (Acknowledge, Ask for order ID, Escalated,
   Resolved) or write your own; Ctrl+Enter sends. Choose the status to set after sending.
 - The trader sees the reply instantly with an unread badge.
+- Topics are Payout problem, Account purchase problem, Code problem and **Firm report**. On a
+  firm report or payout ticket you've checked, press **Verified: count for Firm Watch**; it is
+  stored on the ticket for the Trust Score (Phase 3).
 
 ## Members
 
@@ -103,6 +109,28 @@ The firms on the homepage, in rank order. Add a firm or edit: name, description,
 code, discount, offer, **account types** (drive the homepage filters and quiz), **payment methods**
 (tick only what the firm really accepts from India), **Top pick**, **RBI Alert List** warning, and
 **Hidden** (keeps a firm off the site, e.g. while its link is pending). Move up/down or remove.
+
+- For each ticked model, type its **sizes** (`5K, 10K, 25K, 50K, 100K`). Traders then pick
+  firm → model → size from exactly this list, and each combination gets a rulebook slot.
+- Each row shows anonymous **code copies, link clicks and detail views** from the homepage.
+
+## Rulebooks
+
+Pick a firm to see one slot per model (*all sizes*) and per model + size. **Write / Edit** opens
+the structured fields from the client spec, the firm's rules-page link and **Last checked**.
+**Publish** saves it and records what changed in a change log; **Checked today, no change**
+just refreshes the date. Slots not checked for 30 days show **Check again**. Members only see a
+rulebook after one of their purchases for it is verified.
+
+## Member payouts
+
+Payouts members logged, with proof link and whether they agreed to show it publicly. **Approve**
+real ones (those with consent are ready for the Payout Wall in Phase 3) or **Reject**.
+
+## User page: trading profile
+
+Each Google account's page now shows their trading profile answers and **how they found us**
+(UTM source / campaign or referring site, captured on their first visit).
 
 ## Site settings
 

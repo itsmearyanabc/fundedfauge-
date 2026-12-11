@@ -40,13 +40,35 @@ service cloud.firestore {
       allow delete: if isOwnerAdmin() && adminEmail != email();
     }
 
+    // How a trader found us (first visit), captured once at sign-up.
+    function validSource(m) {
+      return m is map && m.keys().hasOnly(['utm_source', 'utm_medium', 'utm_campaign', 'referrer', 'landing', 'at'])
+        && m.get('utm_source', '') is string && m.get('utm_source', '').size() <= 100
+        && m.get('utm_medium', '') is string && m.get('utm_medium', '').size() <= 100
+        && m.get('utm_campaign', '') is string && m.get('utm_campaign', '').size() <= 100
+        && m.get('referrer', '') is string && m.get('referrer', '').size() <= 300
+        && m.get('landing', '') is string && m.get('landing', '').size() <= 300;
+    }
+    // Trading profile card (client spec "Member profile data"). Single answers are short strings, multi-selects are short lists.
+    function sOpt(m, k, max) { return !(k in m) || str(m[k], 0, max); }
+    function lOpt(m, k, max) { return !(k in m) || (m[k] is list && m[k].size() <= max); }
+    function validTrading(t) {
+      return t is map && t.keys().hasOnly(['buySoon', 'problem', 'funded', 'payouts', 'firms', 'accountTypes', 'size', 'markets',
+          'styles', 'platforms', 'pay', 'experience', 'city', 'discord', 'updatedAt'])
+        && sOpt(t, 'buySoon', 30) && sOpt(t, 'problem', 40) && sOpt(t, 'funded', 30) && sOpt(t, 'payouts', 10) && sOpt(t, 'size', 20)
+        && sOpt(t, 'experience', 20) && sOpt(t, 'city', 80) && sOpt(t, 'discord', 40)
+        && lOpt(t, 'firms', 40) && lOpt(t, 'accountTypes', 4) && lOpt(t, 'markets', 5) && lOpt(t, 'styles', 5) && lOpt(t, 'platforms', 5) && lOpt(t, 'pay', 3)
+        && t.updatedAt == request.time;
+    }
+
     // ---------- traders ----------
     match /users/{uid} {
       allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
       allow list: if isAdmin();
 
       allow create: if verified() && request.auth.uid == uid
-        && data().keys().hasOnly(['name', 'email', 'photo', 'phone', 'country', 'status', 'onboarded', 'createdAt', 'lastSeenAt', 'consent'])
+        && data().keys().hasOnly(['name', 'email', 'photo', 'phone', 'country', 'status', 'onboarded', 'createdAt', 'lastSeenAt', 'consent', 'source'])
+        && (!('source' in data()) || validSource(data().source))
         && str(data().name, 0, 100) && data().email == email()
         && optStr(data().photo, 500) && phoneLike(data().phone) && str(data().country, 0, 60)
         && data().status == 'active' && data().onboarded == false
@@ -54,7 +76,8 @@ service cloud.firestore {
 
       // Traders edit their own profile fields; they can never change status, email or join date.
       allow update: if signedIn() && request.auth.uid == uid && resource.data.status == 'active'
-        && changed().hasOnly(['name', 'photo', 'phone', 'country', 'onboarded', 'lastSeenAt', 'consent'])
+        && changed().hasOnly(['name', 'photo', 'phone', 'country', 'onboarded', 'lastSeenAt', 'consent', 'trading'])
+        && (!('trading' in changed()) || validTrading(data().trading))
         && str(data().name, 0, 100) && optStr(data().photo, 500) && phoneLike(data().phone)
         && str(data().country, 0, 60) && data().onboarded is bool && data().get('consent', false) is bool
         && (!('lastSeenAt' in changed()) || data().lastSeenAt == request.time);
@@ -69,7 +92,8 @@ service cloud.firestore {
     function validPurchase(d) {
       return d.keys().hasOnly(['uid', 'firmId', 'firmName', 'plan', 'accountType', 'accountSize', 'quantity',
           'buyerName', 'buyerEmail', 'orderId', 'loginId', 'promoCode', 'price', 'currency', 'purchasedAt',
-          'notes', 'status', 'adminNote', 'createdAt', 'updatedAt', 'userName', 'userEmail'])
+          'notes', 'status', 'adminNote', 'createdAt', 'updatedAt', 'userName', 'userEmail', 'model'])
+        && (!('model' in d) || d.model in ['instant', '1-step', '2-step', 'futures', 'other'])
         && str(d.firmId, 1, 60) && str(d.firmName, 1, 120) && str(d.plan, 0, 120)
         && d.accountType in ['instant', 'evaluation', 'other']
         && optNum(d.accountSize, 10000000) && optNum(d.price, 10000000)
@@ -109,8 +133,10 @@ service cloud.firestore {
 
       allow create: if isActiveTrader() && data().uid == request.auth.uid
         && data().keys().hasOnly(['uid', 'userName', 'userEmail', 'purchaseId', 'purchaseLabel', 'category', 'subject',
-            'status', 'priority', 'assignee', 'lastReplyBy', 'userUnread', 'adminUnread', 'createdAt', 'updatedAt'])
-        && data().category in ['payout', 'account-access', 'promo-code', 'refund', 'rules', 'other']
+            'status', 'priority', 'assignee', 'lastReplyBy', 'userUnread', 'adminUnread', 'createdAt', 'updatedAt', 'firmId', 'firmName'])
+        && data().category in ['payout', 'purchase', 'promo-code', 'firm-report']
+        && optStr(data().get('firmId', null), 60) && optStr(data().get('firmName', null), 120)
+        && (data().category != 'firm-report' || str(data().get('firmId', ''), 1, 60))
         && str(data().subject, 3, 140) && optStr(data().purchaseId, 60) && str(data().purchaseLabel, 0, 160)
         && data().status == 'open' && data().priority == 'normal' && data().assignee == ''
         && data().lastReplyBy == 'trader' && data().userUnread == false && data().adminUnread == true
@@ -125,8 +151,9 @@ service cloud.firestore {
         && (!('updatedAt' in changed()) || data().updatedAt == request.time);
 
       allow update: if isAdmin()
-        && changed().hasOnly(['status', 'priority', 'assignee', 'lastReplyBy', 'userUnread', 'adminUnread', 'updatedAt'])
+        && changed().hasOnly(['status', 'priority', 'assignee', 'lastReplyBy', 'userUnread', 'adminUnread', 'updatedAt', 'firmWatch'])
         && data().status in ['open', 'in_progress', 'awaiting_trader', 'resolved', 'closed']
+        && data().get('firmWatch', false) is bool
         && data().priority in ['low', 'normal', 'high', 'urgent'];
       allow delete: if isAdmin();
 
@@ -147,10 +174,12 @@ service cloud.firestore {
         && str(data().label, 0, 200) && optStr(data().ref, 80) && data().at == request.time
         && ((signedIn() && data().uid == request.auth.uid && data().actor == 'trader'
               && data().type in ['signed_up', 'onboarded', 'profile_updated', 'purchase_logged', 'purchase_edited',
-                                 'purchase_deleted', 'ticket_opened', 'ticket_replied', 'ticket_closed'])
+                                 'purchase_deleted', 'ticket_opened', 'ticket_replied', 'ticket_closed',
+                                 'payout_logged', 'payout_deleted', 'trading_profile', 'firm_reported'])
             || (isAdmin() && data().actor == 'admin' && str(data().uid, 1, 128)
               && data().type in ['purchase_verified', 'purchase_rejected', 'purchase_reopened', 'ticket_replied',
-                                 'ticket_status', 'user_suspended', 'user_restored', 'note_added']));
+                                 'ticket_status', 'user_suspended', 'user_restored', 'note_added',
+                                 'payout_approved', 'payout_rejected', 'firm_watch']));
     }
 
     // ---------- public site content ----------
@@ -215,6 +244,51 @@ service cloud.firestore {
         && str(data().name, 2, 100) && lowerEmail(data().email) && whatsapp(data().whatsapp)
         && data().country is string && data().country.matches('^[A-Z]{2}$') && data().consent == true
         && data().source in ['popup', 'google'] && data().createdAt == request.time && id == sha(data().email);
+    }
+    // ---------- members area: rulebooks, unlocks, payout log, firm counters ----------
+    // A rulebook per firm + model + size (ID <firm>_<model>_<size>, or <firm>_<model>_all).
+    // Traders can read one only after an admin verified a matching purchase, which writes users/{uid}/unlocks/{rulebookId}.
+    match /rulebooks/{id} {
+      allow get: if isAdmin() || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocks/$(id)));
+      allow list, write: if isAdmin();
+    }
+    match /rulebookLog/{id} {
+      allow read, create: if isAdmin();
+    }
+    match /users/{uid}/unlocks/{id} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+    function validPayout(d) {
+      return d.keys().hasOnly(['uid', 'userName', 'userEmail', 'firmId', 'firmName', 'amount', 'currency', 'paidAt', 'proofUrl',
+          'wallConsent', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && str(d.firmId, 1, 60) && str(d.firmName, 1, 120)
+        && (d.amount is int || d.amount is float) && d.amount > 0 && d.amount <= 10000000 && d.currency in ['USD', 'INR']
+        && d.paidAt is timestamp && d.paidAt >= timestamp.date(2018, 1, 1) && d.paidAt <= request.time + duration.value(1, 'd')
+        && (d.proofUrl == '' || (str(d.proofUrl, 9, 500) && d.proofUrl.matches('^https://[^ ]+$')))
+        && d.wallConsent is bool && str(d.userName, 0, 100) && str(d.userEmail, 0, 254);
+    }
+    match /payouts/{id} {
+      allow get, list: if (signedIn() && resource.data.uid == request.auth.uid) || isAdmin();
+      allow create: if isActiveTrader() && data().uid == request.auth.uid && validPayout(data())
+        && data().status == 'pending' && data().adminNote == '' && data().createdAt == request.time && data().updatedAt == request.time;
+      allow update: if isActiveTrader() && resource.data.uid == request.auth.uid && resource.data.status == 'pending'
+        && validPayout(data()) && !changed().hasAny(['uid', 'status', 'adminNote', 'createdAt']) && data().updatedAt == request.time;
+      // A trader can always remove their own payout (withdrawing consent for the Payout Wall).
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if isAdmin() && changed().hasOnly(['status', 'adminNote', 'updatedAt', 'pinned'])
+        && data().status in ['pending', 'approved', 'rejected'] && str(data().adminNote, 0, 500);
+      allow delete: if isAdmin();
+    }
+    // Anonymous per-firm counters from the homepage: code copies, outbound clicks, detail views. +1 at a time only.
+    match /firmStats/{id} {
+      function fc() { return ['copies', 'clicks', 'views']; }
+      function up(field) { return data()[field] == resource.data.get(field, 0) + 1; }
+      allow read: if isAdmin();
+      allow create: if id.matches('^[a-z0-9-]{1,60}$') && data().keys().hasOnly(fc()) && data().keys().size() == 1 && data()[data().keys()[0]] == 1;
+      allow update: if changed().size() == 1 && data().keys().hasOnly(fc())
+        && (('copies' in changed() && up('copies')) || ('clicks' in changed() && up('clicks')) || ('views' in changed() && up('views')));
+      allow delete: if isAdmin();
     }
     // Written by the GitHub Actions payout indexer (service account, bypasses rules).
     match /publicPayouts/{doc} {

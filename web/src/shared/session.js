@@ -31,6 +31,15 @@ export const logEvent = (uid, type, label, ref = null, actor = 'trader') =>
  addDoc(collection(db, 'events'), {uid, type, actor, label, ref, at: serverTimestamp()}).catch(() => {});
 
 // Creates the trader profile on first sign-in; afterwards only refreshes "last seen".
+// "How did you find us": first-touch UTM/referrer the homepage stored in localStorage.
+const firstTouch = () => {
+ try {
+  const raw = JSON.parse(localStorage.getItem('ff-src') || 'null');
+  if (!raw || typeof raw !== 'object') return {};
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  return {source: {utm_source: str(raw.utm_source, 100), utm_medium: str(raw.utm_medium, 100), utm_campaign: str(raw.utm_campaign, 100), referrer: str(raw.referrer, 300), landing: str(raw.landing, 300), at: str(raw.at, 40)}};
+ } catch { return {}; }
+};
 export async function ensureProfile(user) {
  // Lets the homepage giveaway form skip the email field for signed-in members.
  try { localStorage.setItem('ff-member-email', (user.email || '').toLowerCase()); } catch {}
@@ -39,7 +48,7 @@ export async function ensureProfile(user) {
  if (!snap.exists()) {
   await setDoc(ref, {
    name: (user.displayName || '').slice(0, 100), email: user.email, photo: user.photoURL || null,
-   phone: '', country: '', status: 'active', onboarded: false, createdAt: serverTimestamp(), lastSeenAt: serverTimestamp()
+   phone: '', country: '', status: 'active', onboarded: false, createdAt: serverTimestamp(), lastSeenAt: serverTimestamp(), ...firstTouch()
   });
   await logEvent(user.uid, 'signed_up', 'Signed up with Google');
  } else if (snap.data().status === 'active') {

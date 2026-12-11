@@ -103,6 +103,22 @@
   }]),
   bump: (popupId, counter) => commit([{
    transform: {document: `${root}/popupStats/${popupId}`, fieldTransforms: [{fieldPath: counter, increment: {integerValue: '1'}}]}
-  }]).catch(() => {})
+  }]).catch(() => {}),
+  // Anonymous per-firm counters (copies / clicks / views). Views count once per firm per visit.
+  firmBump: (firmId, counter) => {
+   if (!/^[a-z0-9-]{1,60}$/.test(firmId || '')) return Promise.resolve();
+   if (counter === 'views') { try { const k = 'ff-v-' + firmId; if (sessionStorage.getItem(k)) return Promise.resolve(); sessionStorage.setItem(k, '1'); } catch {} }
+   return commit([{transform: {document: `${root}/firmStats/${firmId}`, fieldTransforms: [{fieldPath: counter, increment: {integerValue: '1'}}]}}]).catch(() => {});
+  }
  };
+ // First-touch source ("how did you find us"), saved to the member's profile when they sign up.
+ try {
+  if (!localStorage.getItem('ff-src')) {
+   const q = new URLSearchParams(location.search), ref = document.referrer;
+   const external = ref && !ref.startsWith(location.origin);
+   const src = {utm_source: (q.get('utm_source') || '').slice(0, 100), utm_medium: (q.get('utm_medium') || '').slice(0, 100), utm_campaign: (q.get('utm_campaign') || '').slice(0, 100),
+    referrer: external ? ref.split('?')[0].slice(0, 300) : '', landing: location.pathname.slice(0, 300), at: new Date().toISOString()};
+   localStorage.setItem('ff-src', JSON.stringify(src));
+  }
+ } catch {}
 })();

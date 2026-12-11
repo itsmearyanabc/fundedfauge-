@@ -67,11 +67,14 @@ GitHub Actions cron (every 15 min) ── scripts/index-payouts.mjs ── publi
 
 | Collection | Notes |
 | --- | --- |
-| `users/{uid}` | Profile; `status` active/blocked (admin only); trader edits name/phone/country |
+| `users/{uid}` | Profile; `status` active/blocked (admin only); trader edits name/phone/country and `trading` (profile card); `source` = first-touch UTM/referrer at sign-up |
 | `purchases/{id}` | Trader creates as `pending`, edits/deletes only while pending; admin verifies/rejects + note |
 | `tickets/{id}/messages/{id}` | Support threads; unread flags both ways |
 | `events/{id}` | Append-only history per user — powers the user timeline and live activity feed |
-| `config/catalog` | Firms: order, hidden, featured (Top pick), code (case kept), discount, url (affiliate link), offerUrl, types[instant/1-step/2-step/futures], payments[upi/card/usdt/crypto], rbiAlert, description |
+| `config/catalog` | Firms: order, hidden, featured (Top pick), code (case kept), discount, url (affiliate link), offerUrl, types[instant/1-step/2-step/futures], sizes{model: [usd...]}, payments[upi/card/usdt/crypto], rbiAlert, description |
+| `rulebooks/{firm}_{model}_{size\|all}` + `rulebookLog/*` | Structured payout rules + lastChecked; readable only by admins or a trader with `users/{uid}/unlocks/{same id}` (written by admin on verify). Every save logs a field diff |
+| `payouts/{id}` | Member payout log (firm, amount, currency, paidAt, https proof link, wallConsent); pending → approved/rejected by admin |
+| `firmStats/{firmId}` | Anonymous +1-only copies / clicks / views from the homepage; admin read |
 | `config/site`, `config/giveaway` | Community links, contact email, About story/photo; first draw date + recent winners |
 | `popups/{id}`, `popupStats/{id}` | Pop-up campaigns (types giveaway/register/signup/community/announcement), +1-only counters |
 | `giveawayEntries/{weekStartMs}_{sha256(email)}` + `giveawayPhones/{weekStartMs}_{sha256(phone)}` | One entry per email **and** per WhatsApp number per week, enforced by create-only rules written in one batch. Week = Mon 00:00 to Sun 23:59 IST |
@@ -133,8 +136,11 @@ Firebase web config) goes in `.env.production`.
   sitemap, 404), 18 partner listings with codes/links, filters + Futures quiz, legal/About pages,
   giveaway pop-up + members, admin Members / Site settings / giveaway pop-up builder, WhatsApp
   onboarding. Waiting on the client for items in `docs/CLIENT_INPUTS.md`.
-- **Phase 2:** members area: firm → model → size catalog, rulebooks unlocked by a verified
-  purchase, trading profile (13 questions), payout log, ticket types, report a firm.
+- **Phase 2 (members area)** — built on branch `feat/phase2-members-area`: firm → model → size
+  catalog, rulebooks unlocked by a verified purchase (admin editor + change log), trading profile,
+  payout log + admin approval, ticket topics from the spec, report a firm + Firm Watch flag,
+  anonymous firm counters, first-touch source on sign-up. Countries list moved to
+  `web/src/shared/countries.js` (served at `/site/countries.js` by a Vite plugin).
 - **Phase 3:** admin: member segments, affiliate CSV auto-match, giveaway random draw with audit,
   rules editor + change log, Firm Watch / Trust Score / delisted, Payout Wall, stats.
 - **Phase 4:** pre-rendered firm / code / compare pages, guides, Hinglish, scheduled rebuilds.

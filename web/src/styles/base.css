@@ -162,12 +162,16 @@ textarea.input{min-height:120px;resize:vertical}
 .dropzone.drag,.dropzone:hover{border-color:var(--mint);background:#22e58b0a}
 .dropzone svg{width:26px;height:26px;color:var(--mint)}
 .dropzone strong{color:var(--text)}
-.firm-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.firm-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px}
 .firm-option{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--surface);cursor:pointer;text-align:left;font-weight:600;transition:border-color .2s,transform .2s var(--ease)}
 .firm-option:hover{transform:translateY(-2px);border-color:#4a4e3d}
 .firm-option[aria-pressed="true"]{border-color:var(--mint);box-shadow:0 0 0 3px #22e58b1f}
 .firm-option .firm-logo{width:36px;height:36px;border-radius:10px}
 .firm-option .firm-logo img{width:24px;height:24px}
+.firm-option>span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.firm-option strong{font-size:14px;line-height:1.25;overflow-wrap:break-word}
+.firm-option small{font-size:12px;font-weight:500;color:var(--muted)}
+.firm-option .firm-logo{flex:none}
 
 /* Drawer + modal */
 .scrim{position:fixed;inset:0;z-index:50;background:#000a;backdrop-filter:blur(4px);opacity:0;transition:opacity .25s}

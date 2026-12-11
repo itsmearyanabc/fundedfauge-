@@ -223,3 +223,62 @@ test('traders can record WhatsApp consent on their profile', async () => {
  await assertSucceeds(updateDoc(doc(trader(), 'users', 'alice'), {phone: '+919876543210', consent: true, onboarded: true}));
  await assertFails(updateDoc(doc(trader(), 'users', 'alice'), {consent: 'yes'}));
 });
+
+// ---------- Phase 2: members area ----------
+test('rulebooks unlock only after an admin verifies a matching purchase', async () => {
+ const book = {firmId: 'squad', model: 'instant', size: '50000', profitTarget: 'None', lastChecked: '2026-12-12'};
+ await assertSucceeds(setDoc(doc(admin(), 'rulebooks', 'squad_instant_50000'), book));
+ await assertFails(setDoc(doc(trader(), 'rulebooks', 'squad_instant_50000'), book));
+ await assertFails(getDoc(doc(trader(), 'rulebooks', 'squad_instant_50000')));
+ await assertFails(setDoc(doc(trader(), 'users', 'alice', 'unlocks', 'squad_instant_50000'), {at: new Date()}));
+ await assertSucceeds(setDoc(doc(admin(), 'users', 'alice', 'unlocks', 'squad_instant_50000'), {purchaseId: 'p1', at: serverTimestamp()}));
+ await assertSucceeds(getDoc(doc(trader(), 'rulebooks', 'squad_instant_50000')));
+ await assertFails(getDoc(doc(trader('bob'), 'rulebooks', 'squad_instant_50000')));
+ await assertFails(getDocs(collection(trader(), 'rulebooks')));
+ await assertFails(getDoc(doc(anon(), 'rulebooks', 'squad_instant_50000')));
+ await assertSucceeds(getDocs(collection(trader(), 'users', 'alice', 'unlocks')));
+ await assertFails(getDocs(collection(trader('bob'), 'users', 'alice', 'unlocks')));
+});
+
+const payout = (uid, extra = {}) => ({uid, userName: 'Alice', userEmail: 'alice@example.com', firmId: 'squad', firmName: 'FundedSquad', amount: 1250, currency: 'USD',
+ paidAt: Timestamp.fromDate(new Date(Date.now() - 86400000)), proofUrl: 'https://example.com/proof.png', wallConsent: true, status: 'pending', adminNote: '',
+ createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra});
+test('payout log: own entries only, admins approve for the Payout Wall', async () => {
+ await assertSucceeds(setDoc(doc(trader(), 'payouts', 'p1'), payout('alice')));
+ await assertFails(setDoc(doc(trader(), 'payouts', 'p2'), payout('alice', {proofUrl: 'http://insecure.example.com/x.png'})));
+ await assertFails(setDoc(doc(trader(), 'payouts', 'p3'), payout('alice', {status: 'approved'})));
+ await assertFails(setDoc(doc(trader(), 'payouts', 'p4'), payout('alice', {amount: -5})));
+ await assertFails(setDoc(doc(trader(), 'payouts', 'p5'), payout('bob')));
+ await assertFails(getDoc(doc(trader('bob'), 'payouts', 'p1')));
+ await assertFails(updateDoc(doc(trader(), 'payouts', 'p1'), {status: 'approved'}));
+ await assertSucceeds(updateDoc(doc(admin(), 'payouts', 'p1'), {status: 'approved', adminNote: '', updatedAt: serverTimestamp(), pinned: false}));
+ await assertFails(updateDoc(doc(trader(), 'payouts', 'p1'), {amount: 99999, updatedAt: serverTimestamp()}));
+ await assertSucceeds(deleteDoc(doc(trader(), 'payouts', 'p1')));
+});
+
+test('trading profile and sign-up source are validated', async () => {
+ const t = {buySoon: 'This month', problem: 'Getting paid out', firms: ['squad'], accountTypes: ['1-step'], markets: ['Forex', 'Gold'], pay: ['UPI'], city: 'Pune', discord: 'asha#1', updatedAt: serverTimestamp()};
+ await assertSucceeds(updateDoc(doc(trader(), 'users', 'alice'), {trading: t}));
+ await assertFails(updateDoc(doc(trader(), 'users', 'alice'), {trading: {...t, isVip: true}}));
+ await assertFails(updateDoc(doc(trader(), 'users', 'alice'), {trading: {...t, pay: ['UPI', 'Card', 'USDT', 'Crypto']}}));
+ await assertSucceeds(setDoc(doc(trader('carol'), 'users', 'carol'), profile('carol@example.com', {source: {utm_source: 'instagram', referrer: 'https://instagram.com/', landing: '/'}})));
+ await assertFails(setDoc(doc(trader('dave'), 'users', 'dave'), profile('dave@example.com', {source: {utm_source: 'x', admin: true}})));
+});
+
+test('tickets: three topics plus firm reports; admins can flag for Firm Watch', async () => {
+ await assertSucceeds(setDoc(doc(trader(), 'tickets', 't1'), ticket('alice', {category: 'purchase'})));
+ await assertFails(setDoc(doc(trader(), 'tickets', 't2'), ticket('alice', {category: 'refund'})));
+ await assertFails(setDoc(doc(trader(), 'tickets', 't3'), ticket('alice', {category: 'firm-report'})));
+ await assertSucceeds(setDoc(doc(trader(), 'tickets', 't4'), ticket('alice', {category: 'firm-report', firmId: 'squad', firmName: 'FundedSquad'})));
+ await assertFails(updateDoc(doc(trader(), 'tickets', 't4'), {firmWatch: true}));
+ await assertSucceeds(updateDoc(doc(admin(), 'tickets', 't4'), {firmWatch: true}));
+});
+
+test('firm counters: anonymous +1 only, admin read', async () => {
+ await assertSucceeds(setDoc(doc(anon(), 'firmStats', 'squad'), {copies: 1}));
+ await assertSucceeds(updateDoc(doc(anon(), 'firmStats', 'squad'), {copies: increment(1)}));
+ await assertFails(updateDoc(doc(anon(), 'firmStats', 'squad'), {copies: 500}));
+ await assertFails(setDoc(doc(anon(), 'firmStats', 'Bad ID!'), {views: 1}));
+ await assertFails(getDoc(doc(anon(), 'firmStats', 'squad')));
+ await assertSucceeds(getDoc(doc(admin(), 'firmStats', 'squad')));
+});

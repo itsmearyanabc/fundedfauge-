@@ -48,22 +48,40 @@ section at the bottom of the page.
 
 ## 4. Logging a purchased account
 
-**My accounts → Add account** opens a three-step side panel (full screen on a phone) with a
-progress bar and a review screen before saving:
+**Accounts → Add account** opens a three-step side panel (full screen on a phone), in the order
+the client spec asks for:
 
-| Section | Fields |
+| Step | Fields |
 | --- | --- |
-| The account | Prop firm (from the list, or *Other* with a name), account type (instant / evaluation / other), plan name, account size, **number of accounts** (1–1000, so someone who bought 100 accounts logs one entry with 100) |
-| Checkout details | **Name and email used at checkout** (pre-filled from Google, editable), order ID, **promo code** (pre-filled from the firm), price paid in USD or INR, purchase date |
-| Optional | Trading account login ID (with a clear warning: *never enter your trading password*), notes. Receipt upload will return when the project moves to Firebase's pay-as-you-go plan |
+| Firm, model and size | Prop firm (only firms on the site, or *Other*), **model** (only the models that firm sells: Instant / 1-step / 2-step / Futures eval), **size** (only that model's sizes, or *Another size*), optional plan name, **number of accounts** (1–1000) |
+| Order and checkout | **Order ID** (required: it is what we match), checkout email, purchase date, **promo code** (pre-filled from the firm), checkout name, price paid in USD or INR |
+| Review | Optional trading login ID (with *never enter your trading password*), notes, and a summary |
 
-After saving, the entry shows as a card with status **Pending review**.
+The card then shows one of three statuses:
 
-- While **pending**, the trader can edit or delete it.
-- When the team **verifies** it, it locks and shows **Verified** plus any note from the team.
-- If it's **rejected**, the card shows the team's note explaining why (e.g. "order ID not
-  found"), so the trader can raise a ticket or add a corrected entry.
-- Every card has a **Get help** button that opens a ticket already linked to that account.
+- **Verifying…**: we're matching the order ID and email against the firm's report. The trader can
+  still edit or delete it.
+- **Verified ✅**: locked. A **Payout rulebook** button appears (see below).
+- **Not matched**: shows the reason the team picked (e.g. "Different code used") and a
+  *buy with our code next time* link to that firm.
+
+Every card has **Get help**, which opens a ticket already linked to that account.
+
+### Payout rulebook
+
+A verified account unlocks the rulebook for its firm + model + size (and the general rules for
+that model). It lists profit target, daily and max drawdown and how they're measured, consistency
+rule, minimum days, news and weekend rules, banned strategies, how and when to request a payout,
+and common denial reasons, with a **Last checked** date and the mandatory warning to always confirm
+on the firm's own site. Rulebooks can't be read without a verified purchase; the database enforces
+this, not just the page.
+
+## 4b. Payouts
+
+**Payouts → Add payout**: firm, amount (USD or INR), date paid, an optional screenshot **link**
+(Google Drive / Imgur; uploads arrive with the paid plan) and a tick for *show this on the Payout
+Wall*. Entries show **In review → Approved / Not approved**. The trader can remove an entry at any
+time.
 
 ## 5. Overview (updates live)
 
@@ -78,8 +96,12 @@ The home tab shows at a glance:
 
 **Support → New ticket**:
 
-- Category: payout issue, account access, promo code / discount, refund, rules question, other.
+- Topic: **Payout problem** (delayed or denied), **Account purchase problem** (payment failing,
+  UPI/card, account not received) or **Code problem** (code not working, wrong discount). Anything
+  else points to the Discord #general channel.
 - Optional: which logged account it's about.
+- **Report a firm** (button on the Support page): choose the firm and describe what happened.
+  Verified reports count toward the firm's Firm Watch record.
 - Subject and message.
 
 The ticket thread looks like a chat. Statuses the trader sees:
@@ -91,11 +113,16 @@ The ticket thread looks like a chat. Statuses the trader sees:
 | Awaiting reply | The team replied and needs something from the trader |
 | Resolved / Closed | Done. Replying again reopens it |
 
-Replies, status changes and verifications appear **instantly**, without refreshing. A purple
+Replies, status changes and verifications appear **instantly**, without refreshing. A
 badge on **Support** and a dot on the ticket show unread replies. The trader can
 close a ticket themselves once they're happy.
 
 ## 7. Profile
+
+Below the contact details is the **trading profile** card, *"Get firm picks that fit how you
+trade"*: the client's 12 one-tap questions (buying soon, biggest problem, funded now, payouts so
+far, firms bought from, account type, usual size, markets, style, platform, how you pay,
+experience) plus state/city and Discord username.
 
 Name, phone / WhatsApp and country (helps the team reach them quickly), plus their Google
 email (read-only) and **Sign out**.

@@ -47,6 +47,7 @@ window.addEventListener('fauj:payouts', () => { if (view === 'payouts') render()
 function detail(id) {
  const f = (firms || window.FF_FIRMS || []).find(x => x.id === id);
  if (!f) return;
+ window.FF?.firmBump?.(f.id, 'views');
  const active = offerActive(f);
  const code = active ? (f.code || '').trim() : '';
  const link = safeUrl((active && f.offerUrl) || f.url);
@@ -58,12 +59,12 @@ function detail(id) {
   ${f.description ? `<p>${esc(f.description)}</p>` : ''}
   ${types || pays ? `<p style="margin-top:10px">${types ? `<strong style="color:var(--ff-cream)">Accounts:</strong> ${esc(types)}<br>` : ''}${pays ? `<strong style="color:var(--ff-cream)">Payments:</strong> ${esc(pays)}` : ''}</p>` : ''}
   ${code ? `<div class="promo"><strong style="color:var(--ff-cream)">Use code ${esc(code)}${active && f.discount ? ` · ${esc(f.discount)}` : ''}</strong>
-   <div class="promo-row"><input readonly value="${esc(code)}" aria-label="Discount code"><button class="btn btn-gold btn-sm" type="button" data-copy="${esc(code)}">Copy code</button></div>
+   <div class="promo-row"><input readonly value="${esc(code)}" aria-label="Discount code"><button class="btn btn-gold btn-sm" type="button" data-copy="${esc(code)}" data-firm="${esc(f.id)}">Copy code</button></div>
    ${f.offer ? `<p class="fine" style="margin-top:10px">${esc(f.offer)}</p>` : ''}</div>`
   : `<div class="promo"><strong style="color:var(--ff-cream)">No code needed.</strong> <span>Buy through our link so your purchase is tracked to FundedFauj.</span></div>`}
   ${f.rbiAlert ? '<p class="fine" style="margin-top:14px;color:var(--ff-gold)">⚠ This firm appears on the RBI Alert List. <a href="/risk">Read our risk note</a> before you buy.</p>' : ''}
   <ul class="modal-list"><li>Check the total price and any activation fee at checkout.</li><li>Read the daily loss, drawdown and payout rules.</li><li>After buying, add the account in your dashboard for support.</li></ul>
-  <div class="modal-actions">${link ? `<a class="btn btn-primary" href="${esc(link)}" target="_blank" rel="noopener sponsored">Go to ${esc(f.name)}</a>` : ''}<button class="btn btn-secondary" type="button" data-close>Keep comparing</button></div>`);
+  <div class="modal-actions">${link ? `<a class="btn btn-primary" href="${esc(link)}" target="_blank" rel="noopener sponsored" data-out="${esc(f.id)}">Go to ${esc(f.name)}</a>` : ''}<button class="btn btn-secondary" type="button" data-close>Keep comparing</button></div>`);
 }
 
 // ---------- quiz: market + budget + payment → 2–3 partner firms ----------
@@ -115,7 +116,8 @@ const disclosure = () => openModal(`<div class="eyebrow">Partnerships</div><h2 i
 document.addEventListener('click', e => {
  const t = e.target;
  const copy = t.closest('[data-copy]');
- if (copy) { copyText(copy.dataset.copy).then(ok => toast(ok ? `Code ${copy.dataset.copy} copied` : `Code: ${copy.dataset.copy}`)); return; }
+ if (copy) { window.FF?.firmBump?.(copy.dataset.firm || copy.closest('[data-firm]')?.dataset.firm, 'copies'); copyText(copy.dataset.copy).then(ok => toast(ok ? `Code ${copy.dataset.copy} copied` : `Code: ${copy.dataset.copy}`)); return; }
+ const out = t.closest('a[data-out]'); if (out) window.FF?.firmBump?.(out.dataset.out, 'clicks');
  const d = t.closest('[data-detail]'); if (d) return detail(d.dataset.detail);
  if (t.closest('[data-quiz]')) return quiz();
  if (t.closest('[data-disclosure]')) return disclosure();

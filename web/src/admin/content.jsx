@@ -7,7 +7,7 @@ import {adminEmail, adminIdOf, adminIdPattern} from '../shared/session.js';
 import {Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, SearchField, Segmented, toast, fail, confirm, useDebounced} from '../shared/ui.jsx';
 import {date, dateTime, ago, label, pct, isoDay, toCsv, download} from '../shared/format.js';
 import {DataTable} from './table.jsx';
-import {catalog, popups, popupStats, admins, purchases, me, members, entries, people, siteConfig, giveawayConfig} from './store.js';
+import {catalog, popups, popupStats, admins, purchases, me, members, entries, people, siteConfig, giveawayConfig, firmStats} from './store.js';
 
 const loading = () => <div class="view"><Skeleton rows={4} /></div>;
 const saveCatalog = firms => setDoc(doc(db, 'config', 'catalog'), {firms, updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''});
@@ -159,7 +159,11 @@ export function Promos() {
 
 // =============== CATALOG (best picks) ===============
 const blankFirm = order => ({id: '', name: '', mark: '', description: '', url: 'https://', order, featured: false, hidden: false, rbiAlert: false, types: [], payments: [], code: '', discount: '', offer: '', offerUrl: '', expires: ''});
-const TYPE_OPTIONS = [['instant', 'Instant'], ['1-step', '1-step'], ['2-step', '2-step'], ['futures', 'Futures']];
+const TYPE_OPTIONS = [['instant', 'Instant'], ['1-step', '1-step'], ['2-step', '2-step'], ['futures', 'Futures eval']];
+// "5K, 10K, 25k, 100000" → [5000, 10000, 25000, 100000]
+const parseSizes = text => [...new Set(String(text || '').split(/[,\s]+/).map(t => t.trim().toLowerCase()).filter(Boolean)
+ .map(t => Math.round(parseFloat(t) * (t.endsWith('k') ? 1000 : t.endsWith('m') ? 1000000 : 1))).filter(n => n >= 1000 && n <= 10000000))].sort((a, b) => a - b);
+const sizesText = list => (list || []).map(n => (n % 1000 === 0 ? n / 1000 + 'K' : n)).join(', ');
 const PAY_OPTIONS = [['upi', 'UPI'], ['card', 'Card'], ['usdt', 'USDT'], ['crypto', 'Crypto']];
 export function Catalog() {
  const [editing, setEditing] = useState(null);
@@ -182,7 +186,7 @@ export function Catalog() {
    {sorted.length ? <div class="list">{sorted.map((f, i) => (
     <div key={f.id} class="code-card" style={{padding: 16}}>
      <span class="cell-strong" style={{width: 24, textAlign: 'center'}}>{i + 1}</span><FirmLogo id={f.id} name={f.name} />
-     <div class="grow"><strong>{f.name}{f.featured && <span class="chip verified" style={{marginLeft: 8, height: 22}}>Top pick</span>}{f.hidden && <span class="chip plain" style={{marginLeft: 8, height: 22}}>Hidden</span>}{f.rbiAlert && <span class="chip rejected" style={{marginLeft: 8, height: 22}}>RBI alert</span>}</strong><small>{f.description?.slice(0, 90)}</small></div>
+     <div class="grow" title={`${firmStats.value[f.id]?.copies || 0} code copies · ${firmStats.value[f.id]?.clicks || 0} link clicks · ${firmStats.value[f.id]?.views || 0} detail views`}><strong>{f.name}{f.featured && <span class="chip verified" style={{marginLeft: 8, height: 22}}>Top pick</span>}{f.hidden && <span class="chip plain" style={{marginLeft: 8, height: 22}}>Hidden</span>}{f.rbiAlert && <span class="chip rejected" style={{marginLeft: 8, height: 22}}>RBI alert</span>}</strong><small>{(f.types || []).map(t => (TYPE_OPTIONS.find(o => o[0] === t) || [, t])[1]).join(' · ') || 'No models set'} · {firmStats.value[f.id]?.copies || 0} copies · {firmStats.value[f.id]?.clicks || 0} clicks · {firmStats.value[f.id]?.views || 0} views</small></div>
      <div style={{display: 'flex', gap: 6}}>
       <button class="icon-btn" disabled={i === 0} onClick={() => move(f, -1)} aria-label="Move up">↑</button>
       <button class="icon-btn" disabled={i === sorted.length - 1} onClick={() => move(f, 1)} aria-label="Move down">↓</button>
@@ -198,6 +202,7 @@ export function Catalog() {
 function FirmEditor({firm, list, onClose}) {
  const [f, setF] = useState({...blankFirm(firm.order), ...firm});
  const toggleIn = (k, v) => setF(x => ({...x, [k]: (x[k] || []).includes(v) ? x[k].filter(y => y !== v) : [...(x[k] || []), v]}));
+ const [sizeText, setSizeText] = useState(() => Object.fromEntries(Object.entries(firm.sizes || {}).map(([k, v]) => [k, sizesText(v)])));
  const isNew = !list.some(x => x.id === firm.id) || !firm.id;
  const set = (k, v) => setF(x => ({...x, [k]: v}));
  const save = async () => {
@@ -205,7 +210,7 @@ function FirmEditor({firm, list, onClose}) {
   if (!f.name.trim() || !id) return toast('Add a name.', 'error');
   if (!/^https:\/\//.test(f.url)) return toast('Website must start with https://', 'error');
   if (isNew && list.some(x => x.id === id)) return toast('A firm with this ID already exists.', 'error');
-  const clean = {...f, id, name: f.name.trim(), code: (f.code || '').trim(), discount: (f.discount || '').trim(), order: Number(f.order) || list.length + 1};
+  const clean = {...f, id, name: f.name.trim(), code: (f.code || '').trim(), discount: (f.discount || '').trim(), sizes: Object.fromEntries((f.types || []).map(t => [t, parseSizes(sizeText[t])]).filter(([, v]) => v.length)), order: Number(f.order) || list.length + 1};
   try { await saveCatalog(isNew ? [...list, clean] : list.map(x => (x.id === firm.id ? clean : x))); toast('Saved.'); onClose(); } catch (e) { fail(e); }
  };
  return (
@@ -223,6 +228,8 @@ function FirmEditor({firm, list, onClose}) {
     <Field label="Rank" id="fe-r"><input class="input" id="fe-r" type="number" min="1" value={f.order} onInput={e => set('order', e.currentTarget.value)} /></Field>
     <Field label="Short mark" hint="2–4 letters if there’s no logo" id="fe-m"><input class="input" id="fe-m" maxLength={4} value={f.mark} onInput={e => set('mark', e.currentTarget.value)} /></Field>
     <Field label="Account types" hint="Used by the homepage filters and quiz" span><div class="pill-select">{TYPE_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={(f.types || []).includes(k)} onChange={() => toggleIn('types', k)} />{l}</label>)}</div></Field>
+    {(f.types || []).map(t => <Field key={t} label={`${(TYPE_OPTIONS.find(o => o[0] === t) || [, t])[1]} sizes`} hint={sizeText[t] ? `Saved as ${sizesText(parseSizes(sizeText[t])) || 'nothing valid'}` : 'Comma-separated, e.g. 5K, 10K, 25K, 50K, 100K'} id={'fe-sz-' + t}>
+     <input class="input" id={'fe-sz-' + t} value={sizeText[t] || ''} placeholder="5K, 10K, 25K, 50K, 100K" onInput={e => { const v = e.currentTarget.value; setSizeText(x => ({...x, [t]: v})); }} /></Field>)}
     <Field label="Payment methods" hint="Only tick what the firm really accepts from India" span><div class="pill-select">{PAY_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={(f.payments || []).includes(k)} onChange={() => toggleIn('payments', k)} />{l}</label>)}</div></Field>
     <label class="check-row span-2"><input type="checkbox" checked={f.featured} onChange={e => set('featured', e.currentTarget.checked)} />Top pick (labelled “★ Top pick” on the site)</label>
     <label class="check-row span-2"><input type="checkbox" checked={f.rbiAlert} onChange={e => set('rbiAlert', e.currentTarget.checked)} />On the RBI Alert List (shows a warning note)</label>

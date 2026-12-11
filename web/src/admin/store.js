@@ -17,6 +17,9 @@ export const members = signal(undefined);        // giveaway / pop-up sign-ups (
 export const entries = signal(undefined);        // giveaway entries, newest first
 export const siteConfig = signal(undefined);     // config/site: community links, contact, about
 export const giveawayConfig = signal(undefined); // config/giveaway: first draw date, recent winners
+export const rulebooks = signal(undefined);      // rulebooks/{firm}_{model}_{size}
+export const memberPayouts = signal(undefined);  // payouts/{id}: payout log entries from members
+export const firmStats = signal({});             // firmStats/{firmId}: copies, clicks, views
 export const me = signal(null); // {email, role, name}
 
 const rows = snap => snap.docs.map(d => ({id: d.id, ...d.data()}));
@@ -34,13 +37,22 @@ export function startStore() {
   onSnapshot(query(collection(db, 'members'), orderBy('createdAt', 'desc')), s => { members.value = rows(s); }, fail),
   onSnapshot(query(collection(db, 'giveawayEntries'), orderBy('createdAt', 'desc'), limit(5000)), s => { entries.value = rows(s); }, fail),
   onSnapshot(doc(db, 'config', 'site'), s => { siteConfig.value = s.exists() ? s.data() : {}; }, fail),
-  onSnapshot(doc(db, 'config', 'giveaway'), s => { giveawayConfig.value = s.exists() ? s.data() : {}; }, fail)
+  onSnapshot(doc(db, 'config', 'giveaway'), s => { giveawayConfig.value = s.exists() ? s.data() : {}; }, fail),
+  onSnapshot(collection(db, 'rulebooks'), s => { rulebooks.value = rows(s); }, fail),
+  onSnapshot(query(collection(db, 'payouts'), orderBy('createdAt', 'desc')), s => { memberPayouts.value = rows(s); }, fail),
+  onSnapshot(collection(db, 'firmStats'), s => { firmStats.value = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); }, () => {})
  );
 }
 
 export const userById = computed(() => Object.fromEntries((users.value || []).map(u => [u.id, u])));
 export const unreadTickets = computed(() => (tickets.value || []).filter(t => t.adminUnread).length);
 export const pendingPurchases = computed(() => (purchases.value || []).filter(p => p.status === 'pending').length);
+export const pendingPayouts = computed(() => (memberPayouts.value || []).filter(p => p.status === 'pending').length);
+
+// Rulebook IDs a verified purchase unlocks: the exact size, and the model-wide book.
+export const MODELS = [['instant', 'Instant'], ['1-step', '1-step'], ['2-step', '2-step'], ['futures', 'Futures eval'], ['other', 'Other']];
+export const modelOf = p => p.model || (p.accountType === 'instant' ? 'instant' : 'other');
+export const rulebookIds = p => [...new Set([`${p.firmId}_${modelOf(p)}_${p.accountSize ? String(p.accountSize) : 'all'}`, `${p.firmId}_${modelOf(p)}_all`])];
 
 export const adminEvent = (uid, type, label, ref = null) =>
  addDoc(collection(db, 'events'), {uid, type, actor: 'admin', label, ref, at: serverTimestamp()}).catch(() => {});

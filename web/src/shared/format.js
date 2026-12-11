@@ -37,7 +37,8 @@ export const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 
 export const labels = {
  pending: 'Pending review', verified: 'Verified', rejected: 'Rejected',
  open: 'Open', in_progress: 'In progress', awaiting_trader: 'Awaiting reply', resolved: 'Resolved', closed: 'Closed',
- payout: 'Payout issue', 'account-access': 'Account access', 'promo-code': 'Promo / discount', refund: 'Refund', rules: 'Rules question', other: 'Other',
+ payout: 'Payout problem', purchase: 'Account purchase problem', 'promo-code': 'Code problem', 'firm-report': 'Firm report', 'account-access': 'Account access', refund: 'Refund', rules: 'Rules question', other: 'Other',
+ approved: 'Approved', giveaway: 'Weekly giveaway',
  instant: 'Instant funding', evaluation: 'Evaluation', active: 'Active', blocked: 'Suspended',
  low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent',
  register: 'Register with Google', signup: 'Email signup form', community: 'Community invite', announcement: 'Announcement'
@@ -48,7 +49,7 @@ export const initials = name => (name || '?').replace(/[^A-Za-z0-9 ]/g, '').spli
 export const firmLogos = {squad: 'squad.svg', ftm: 'ftm.svg', instant: 'instant.svg', fxify: 'fxify.svg', tradeify: 'tradeify.svg', 'tradeify-futures': 'tradeify.svg',
  fundednext: 'fundednext.png', mff: 'mff.svg', myfundedfutures: 'mff.svg', breakout: 'breakout.png', alpha: 'alpha.svg', 'alpha-funded': 'alpha.svg'};
 
-export const ticketCategories = ['payout', 'account-access', 'promo-code', 'refund', 'rules', 'other'];
+export const ticketCategories = ['payout', 'purchase', 'promo-code'];
 export const ticketStatuses = ['open', 'in_progress', 'awaiting_trader', 'resolved', 'closed'];
 export const priorities = ['low', 'normal', 'high', 'urgent'];
 

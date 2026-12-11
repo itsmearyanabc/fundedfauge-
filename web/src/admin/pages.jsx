@@ -5,7 +5,8 @@ import {Topbar, Stat, Chip, Empty, Skeleton, Icon, Avatar, FirmLogo, Drawer, Fie
 import {date, dateTime, ago, money, size, label, pct, ms, isoDay, compact, toCsv, download, ticketStatuses, priorities, ticketCategories} from '../shared/format.js';
 import {LineChart, BarChart, DonutChart, palette} from './charts.jsx';
 import {DataTable} from './table.jsx';
-import {users, purchases, tickets, catalog, leads, people, userById, me, adminEvent} from './store.js';
+import {TradingProfileCard} from './members-area.jsx';
+import {users, purchases, tickets, catalog, leads, people, userById, me, adminEvent, rulebookIds, modelOf, MODELS} from './store.js';
 
 const DAY = 86400000;
 const loading = () => <div class="view"><Skeleton rows={4} /></div>;
@@ -55,7 +56,7 @@ export function Dashboard() {
  const onboarded = u.filter(x => x.onboarded).length;
 
  const signupSeries = series(u, 'createdAt', from, now);
- const statusSeries = ['verified', 'pending', 'rejected'].map((s, i) => ({label: label(s), color: ['#9bf4b8', '#ffd48a', '#ff9aa8'][i], data: series(p.filter(x => x.status === s).map(x => ({...x, __weight: x.quantity})), 'createdAt', from, now).data}));
+ const statusSeries = ['verified', 'pending', 'rejected'].map((s, i) => ({label: label(s), color: ['#22E58B', '#E0B84C', '#FF5A5A'][i], data: series(p.filter(x => x.status === s).map(x => ({...x, __weight: x.quantity})), 'createdAt', from, now).data}));
  const firmTotals = Object.entries(p.filter(notRejected).reduce((a, x) => ({...a, [x.firmName]: (a[x.firmName] || 0) + x.quantity}), {})).sort((a, b) => b[1] - a[1]).slice(0, 8);
  const typeTotals = Object.entries(p.filter(notRejected).reduce((a, x) => ({...a, [label(x.accountType)]: (a[label(x.accountType)] || 0) + x.quantity}), {}));
  const codes = Object.entries(p.filter(x => notRejected(x) && x.promoCode).reduce((a, x) => ({...a, [x.promoCode]: (a[x.promoCode] || 0) + x.quantity}), {})).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -84,7 +85,7 @@ export function Dashboard() {
     <Stat icon="trend" tone="blue" label="Avg. accounts / buyer" value={buyers.size ? (sumQty(p.filter(notRejected)) / buyers.size).toFixed(1) : '0'} hint="All time" />
    </div>
    <div class="grid grid-3" style={{marginBottom: 18}}>
-    <section class="card"><div class="card-head"><h2>New users</h2><span class="fine">{signupSeries.data.reduce((a, b) => a + b, 0)} in range</span></div><LineChart labels={signupSeries.labels} series={[{label: 'Sign-ups', data: signupSeries.data, color: '#9bf4b8'}]} /></section>
+    <section class="card"><div class="card-head"><h2>New users</h2><span class="fine">{signupSeries.data.reduce((a, b) => a + b, 0)} in range</span></div><LineChart labels={signupSeries.labels} series={[{label: 'Sign-ups', data: signupSeries.data, color: '#22E58B'}]} /></section>
     <section class="card"><div class="card-head"><h2>Conversion funnel</h2></div>
      <div class="funnel">{funnel.map(([name, n]) => <div key={name} class="funnel-step"><span>{name}</span><div class="bar"><span style={{width: pct(n, funnel[0][1] || 1) + '%'}} /></div><div><strong>{n}</strong><small>{pct(n, funnel[0][1] || 1)}%</small></div></div>)}</div>
     </section>
@@ -224,6 +225,7 @@ export function UserDetail({id}) {
       <div><span>Codes used</span><strong>{[...new Set(list.map(x => x.promoCode).filter(Boolean))].join(', ') || '—'}</strong></div>
       <div><span>User ID</span><strong class="code">{id.slice(0, 10)}…</strong></div>
      </div></section>
+     <TradingProfileCard profile={user} />
      <section class="card"><div class="card-head"><h2>Private note</h2>{note === null && <button class="link" onClick={() => setNote(user.adminNote || '')}>Edit</button>}</div>
       {note === null ? <p class="fine" style={{whiteSpace: 'pre-wrap'}}>{user.adminNote || 'Only admins can see this. Add context like “VIP – bought 100 accounts”.'}</p>
        : <><textarea class="input" rows={4} maxLength={2000} value={note} onInput={e => setNote(e.currentTarget.value)} /><div style={{display: 'flex', gap: 8, marginTop: 10}}><button class="btn btn-primary btn-sm" onClick={saveNote}>Save</button><button class="btn btn-ghost btn-sm" onClick={() => setNote(null)}>Cancel</button></div></>}
@@ -237,7 +239,14 @@ export function UserDetail({id}) {
 // =============== PURCHASES ===============
 async function review(list, status, note = '') {
  const batch = writeBatch(db);
+ const all = purchases.value || [];
  list.forEach(x => {
+  // Verified → unlock the matching rulebooks; otherwise remove unlocks no other verified purchase still needs.
+  rulebookIds(x).forEach(id => {
+   const ref = doc(db, 'users', x.uid, 'unlocks', id);
+   if (status === 'verified') batch.set(ref, {purchaseId: x.id, firmId: x.firmId, at: serverTimestamp()});
+   else if (!all.some(o => o.id !== x.id && o.uid === x.uid && o.status === 'verified' && !list.includes(o) && rulebookIds(o).includes(id))) batch.delete(ref);
+  });
   batch.update(doc(db, 'purchases', x.id), {status, adminNote: note.slice(0, 1000), updatedAt: serverTimestamp(), reviewedBy: me.value?.id || ''});
   batch.set(doc(collection(db, 'events')), {uid: x.uid, type: status === 'verified' ? 'purchase_verified' : status === 'rejected' ? 'purchase_rejected' : 'purchase_reopened', actor: 'admin',
    label: `${x.firmName} ×${x.quantity} ${status === 'pending' ? 'moved back to review' : status}${note ? ': ' + note.slice(0, 120) : ''}`.slice(0, 200), ref: x.id, at: serverTimestamp()});
@@ -294,6 +303,7 @@ export function Purchases({param}) {
   </div>
  );
 }
+const REASONS = ['Different code used', 'Order ID not found in the firm’s report', 'Checkout email doesn’t match', 'Duplicate entry', 'Bought before joining'];
 function PurchaseDrawer({purchase: x, onClose}) {
  const [note, setNote] = useState('');
  const [busy, setBusy] = useState(false);
@@ -313,7 +323,7 @@ function PurchaseDrawer({purchase: x, onClose}) {
     <div><span>Status</span><strong><Chip status={x.status} /></strong></div>
     <div><span>Trader</span><strong><a href={'#users/' + x.uid}>{x.userName || '—'}</a> · {x.userEmail}</strong></div>
     <div><span>Firm</span><strong>{x.firmName}</strong></div>
-    <div><span>Type · plan</span><strong>{label(x.accountType)}{x.plan ? ' · ' + x.plan : ''}</strong></div>
+    <div><span>Model · plan</span><strong>{(MODELS.find(m => m[0] === modelOf(x)) || [, label(x.accountType)])[1]}{x.plan ? ' · ' + x.plan : ''}</strong></div>
     <div><span>Size × quantity</span><strong>{x.accountSize != null ? size(x.accountSize) : '—'} × {x.quantity}</strong></div>
     <div><span>Checkout name</span><strong>{x.buyerName}</strong></div>
     <div><span>Checkout email</span><strong>{x.buyerEmail}</strong></div>
@@ -325,7 +335,8 @@ function PurchaseDrawer({purchase: x, onClose}) {
     {x.notes && <div><span>Trader notes</span><strong style={{whiteSpace: 'pre-wrap'}}>{x.notes}</strong></div>}
     {x.reviewedBy && <div><span>Last reviewed by</span><strong>{x.reviewedBy}</strong></div>}
    </div>
-   <Field label="Note to the trader" hint="Shown on their account card, e.g. why it was rejected." id="pd-note"><textarea class="input" id="pd-note" rows={3} maxLength={1000} value={note} onInput={e => setNote(e.currentTarget.value)} /></Field>
+   <div style={{display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10}}>{REASONS.map(r => <button key={r} type="button" class="btn btn-ghost btn-sm" onClick={() => setNote(r)}>{r}</button>)}</div>
+   <Field label="Note to the trader" hint="Shown on their account card. Pick a reason above or write your own." id="pd-note"><textarea class="input" id="pd-note" rows={3} maxLength={1000} value={note} onInput={e => setNote(e.currentTarget.value)} /></Field>
   </Drawer>
  );
 }
@@ -358,7 +369,7 @@ export function FundedAccounts() {
    </div>
    {groups.length ? <>
     <section class="card" style={{marginBottom: 18}}><div class="card-head"><h2>Accounts {groupBy === 'code' ? 'by promo code' : 'by ' + groupBy}</h2></div>
-     <BarChart labels={top.map(g => g.name)} series={[{label: 'Verified', data: top.map(g => g.verified), color: '#9bf4b8'}, {label: 'Pending', data: top.map(g => g.accounts - g.verified), color: '#ffd48a'}]} stacked height={Math.max(220, top.length * 34)} horizontal />
+     <BarChart labels={top.map(g => g.name)} series={[{label: 'Verified', data: top.map(g => g.verified), color: '#22E58B'}, {label: 'Pending', data: top.map(g => g.accounts - g.verified), color: '#E0B84C'}]} stacked height={Math.max(220, top.length * 34)} horizontal />
     </section>
     <DataTable rows={groups} rowKey={g => g.name} initialSort={{key: 'accounts', dir: 'desc'}} columns={[
      {key: 'name', label: groupBy === 'code' ? 'Promo code' : groupBy[0].toUpperCase() + groupBy.slice(1), sort: g => g.name, render: g => <div style={{display: 'flex', gap: 10, alignItems: 'center'}}>{groupBy === 'firm' && <FirmLogo id={g.firmId} name={g.name} />}<span class="cell-strong">{g.name}</span></div>},
@@ -432,11 +443,13 @@ function TicketPanel({ticket}) {
  return (
   <div>
    <div class="card" style={{marginBottom: 14}}>
-    <div class="card-head" style={{flexWrap: 'wrap'}}><div><h2>{ticket.subject}</h2><p class="fine" style={{margin: '4px 0 0'}}><a href={'#users/' + ticket.uid}>{ticket.userName || ticket.userEmail}</a> · {label(ticket.category)}{ticket.purchaseLabel ? ' · ' + ticket.purchaseLabel : ''}</p></div><a class="btn btn-ghost btn-sm" href="#tickets"><Icon name="x" />Close</a></div>
+    <div class="card-head" style={{flexWrap: 'wrap'}}><div><h2>{ticket.subject}</h2><p class="fine" style={{margin: '4px 0 0'}}><a href={'#users/' + ticket.uid}>{ticket.userName || ticket.userEmail}</a> · {label(ticket.category)}{ticket.firmName ? ' · ' + ticket.firmName : ''}{ticket.purchaseLabel ? ' · ' + ticket.purchaseLabel : ''}</p></div><a class="btn btn-ghost btn-sm" href="#tickets"><Icon name="x" />Close</a></div>
     <div class="filters">
      <label class="fine">Status <select class="input" value={ticket.status} onChange={e => setField('status', e.currentTarget.value)}>{ticketStatuses.map(s => <option key={s} value={s}>{label(s)}</option>)}</select></label>
      <label class="fine">Priority <select class="input" value={ticket.priority} onChange={e => setField('priority', e.currentTarget.value)}>{priorities.map(s => <option key={s} value={s}>{label(s)}</option>)}</select></label>
      <label class="fine">Assignee <input class="input" value={ticket.assignee} placeholder="Unassigned" onChange={e => setField('assignee', e.currentTarget.value.slice(0, 80))} /></label>
+     {(ticket.category === 'firm-report' || ticket.category === 'payout') && <button class={'btn btn-sm ' + (ticket.firmWatch ? 'btn-danger' : 'btn-ghost')} onClick={() => { setField('firmWatch', !ticket.firmWatch); if (!ticket.firmWatch) adminEvent(ticket.uid, 'firm_watch', `Report on ${ticket.firmName || 'a firm'} counted for Firm Watch`, ticket.id); }}>
+      <Icon name="alert" />{ticket.firmWatch ? 'Counted for Firm Watch (undo)' : 'Verified: count for Firm Watch'}</button>}
     </div>
    </div>
    <div class="thread">{messages === undefined ? <Skeleton rows={2} /> : messages.map(m => <div key={m.id} class={'bubble ' + (m.author === 'admin' ? 'mine' : 'theirs')}><div class="who">{m.author === 'admin' ? `✦ ${m.authorName || 'FundedFauj'}` : m.authorName || 'Trader'} · {dateTime(m.createdAt)}</div>{m.body}</div>)}</div>

@@ -10,6 +10,19 @@ const root = resolve(here, 'web');
 // Public static pages (legal, about, 404) share the homepage header, footer and stylesheet.
 const PAGES = ['privacy', 'terms', 'disclosure', 'risk', 'giveaway-terms', 'about'];
 
+// The country/dial-code list lives in src/shared (imported by the trader app) and is also served
+// unbundled at /site/countries.js for the homepage giveaway form.
+function sharedCountries() {
+  const file = resolve(root, 'src/shared/countries.js');
+  return {
+    name: 'shared-countries',
+    configureServer(server) {
+      server.middlewares.use('/site/countries.js', (req, res) => { res.setHeader('Content-Type', 'text/javascript'); res.end(readFileSync(file, 'utf8')); });
+    },
+    generateBundle() { this.emitFile({type: 'asset', fileName: 'site/countries.js', source: readFileSync(file, 'utf8')}); }
+  };
+}
+
 // Pre-renders public content into the HTML so search engines see firm names, codes and FAQs without JavaScript.
 function siteContent(env) {
   const site = (env.VITE_SITE_URL || 'https://fundedfauj.web.app').replace(/\/$/, '');
@@ -77,7 +90,7 @@ export default defineConfig(({mode}) => {
     root,
     publicDir: resolve(root, 'public'),
     envDir: here,
-    plugins: [siteContent(env), preact()],
+    plugins: [siteContent(env), sharedCountries(), preact()],
     build: {
       outDir: resolve(here, 'build'),
       emptyOutDir: true,
