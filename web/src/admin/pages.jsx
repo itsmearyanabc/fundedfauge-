@@ -5,7 +5,8 @@ import {Topbar, Stat, Chip, Empty, Skeleton, Icon, Avatar, FirmLogo, Drawer, Fie
 import {date, dateTime, ago, money, size, label, pct, ms, isoDay, compact, toCsv, download, ticketStatuses, priorities, ticketCategories} from '../shared/format.js';
 import {LineChart, BarChart, DonutChart, palette} from './charts.jsx';
 import {DataTable} from './table.jsx';
-import {TradingProfileCard} from './members-area.jsx';
+import {TradingProfileCard, MarketingStats} from './members-area.jsx';
+import {AffiliateMatch} from './affiliate.jsx';
 import {users, purchases, tickets, catalog, leads, people, userById, me, adminEvent, rulebookIds, modelOf, MODELS} from './store.js';
 
 const DAY = 86400000;
@@ -94,8 +95,9 @@ export function Dashboard() {
     <section class="card"><div class="card-head"><h2>Accounts purchased over time</h2><a href="#purchases">Review queue</a></div><BarChart labels={signupSeries.labels} series={statusSeries} stacked /></section>
     <section class="card"><div class="card-head"><h2>Account type</h2></div>{typeTotals.length ? <DonutChart labels={typeTotals.map(x => x[0])} data={typeTotals.map(x => x[1])} /> : <p class="fine">No purchases yet.</p>}</section>
    </div>
+   <MarketingStats users={u} from={from} />
    <div class="grid grid-even-3">
-    <section class="card"><div class="card-head"><h2>Top funded accounts</h2><a href="#accounts">Details</a></div>{firmTotals.length ? <BarChart labels={firmTotals.map(x => x[0])} series={[{label: 'Accounts', data: firmTotals.map(x => x[1]), color: '#b784ff'}]} horizontal height={Math.max(160, firmTotals.length * 38)} /> : <p class="fine">No purchases yet.</p>}</section>
+    <section class="card"><div class="card-head"><h2>Top funded accounts</h2><a href="#accounts">Details</a></div>{firmTotals.length ? <BarChart labels={firmTotals.map(x => x[0])} series={[{label: 'Accounts', data: firmTotals.map(x => x[1]), color: '#22E58B'}]} horizontal height={Math.max(160, firmTotals.length * 38)} /> : <p class="fine">No purchases yet.</p>}</section>
     <section class="card"><div class="card-head"><h2>Top promo codes</h2><a href="#promos">Manage</a></div>
      {codes.length ? <div class="bar-list">{codes.map(([c, n]) => <div key={c} class="bar-row"><div><span class="code">{c}</span><strong>{n}</strong></div><div class="bar"><span style={{width: (n / codes[0][1]) * 100 + '%'}} /></div></div>)}</div> : <p class="fine">No codes recorded yet.</p>}
     </section>
@@ -255,6 +257,7 @@ async function review(list, status, note = '') {
 }
 export function Purchases({param}) {
  const [status, setStatus] = useState('pending');
+ const [matching, setMatching] = useState(false);
  const [q, setQ] = useState('');
  const [firm, setFirm] = useState('');
  const [selected, setSelected] = useState(new Set());
@@ -281,8 +284,10 @@ export function Purchases({param}) {
  return (
   <div class="view">
    <Topbar eyebrow="PURCHASES" title="Purchase review" subtitle="Match order ID, checkout email and promo code against each firm’s affiliate report, then verify.">
+    <button class="btn btn-primary" onClick={() => setMatching(true)}><Icon name="upload" />Match affiliate report</button>
     <button class="btn btn-ghost" onClick={exportCsv}><Icon name="download" />Export CSV</button>
    </Topbar>
+   {matching && <AffiliateMatch purchases={p} onClose={() => setMatching(false)} onApply={(list, note) => review(list, 'verified', note)} />}
    <div class="toolbar">
     <Segmented value={status} onChange={s => { setStatus(s); setSelected(new Set()); }} label="Status" options={[['pending', `Pending (${p.filter(x => x.status === 'pending').length})`], ['verified', 'Verified'], ['rejected', 'Rejected'], ['all', 'All']]} />
     <SearchField value={q} onInput={setQ} placeholder="Trader, email, order ID, code" />

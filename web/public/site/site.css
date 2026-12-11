@@ -62,7 +62,8 @@ button{font:inherit;color:inherit}
 .logo span{font:700 30px/1 var(--display);letter-spacing:.02em;color:var(--ff-cream);white-space:nowrap}
 .logo b{color:var(--ff-green);font-weight:700;margin-left:6px}
 .site-nav{display:flex;gap:26px;margin-right:auto}
-.site-nav a{color:var(--ff-muted);font-size:15px;font-weight:500}
+.site-nav a{color:var(--ff-muted);font-size:15px;font-weight:500;white-space:nowrap}
+@media (min-width:1021px) and (max-width:1260px){.site-nav{gap:18px}.site-nav a{font-size:14px}.site-nav a[href="/#how"]{display:none}}
 .site-nav a:hover{color:var(--ff-cream);text-decoration:none}
 .header-actions{display:flex;gap:12px;align-items:center}
 .menu-btn{display:none;width:44px;height:44px;border:1px solid var(--ff-line);background:transparent;border-radius:10px;color:var(--ff-cream);font-size:20px;cursor:pointer}
@@ -286,3 +287,29 @@ dialog h2{font-size:38px;text-transform:uppercase;margin:12px 0 12px}
  .footer-grid{grid-template-columns:1fr}
  .countdown div{min-width:0;flex:1}
 }
+
+/* ---------- Firm Watch: Trust Score ---------- */
+.trust{display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:7px;border:1px solid currentColor;font:700 12px/1 var(--body);white-space:nowrap}
+.trust.good{color:var(--ff-green)}
+.trust.fair{color:var(--ff-gold)}
+.trust.poor{color:var(--ff-danger)}
+.trust-box{margin-top:14px;padding:14px;border:1px solid var(--ff-line);border-radius:12px;background:var(--ff-card)}
+.trust-box ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}
+.trust-box li{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--ff-muted)}
+.trust-box li strong{color:var(--ff-cream)}
+.trust-box a{font-size:13px}
+
+/* ---------- Payout Wall ---------- */
+.payout-wall{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.payout-card{display:flex;flex-direction:column;gap:4px;padding:18px;border:1px solid var(--ff-line);border-radius:14px;background:var(--ff-card)}
+.payout-card.pinned{border-color:var(--ff-gold)}
+.payout-card .amount{font:700 30px/1.1 var(--display);color:var(--ff-green);letter-spacing:.01em}
+.payout-card .who{color:var(--ff-cream);font-weight:600}
+.payout-card small{color:var(--ff-muted)}
+
+/* ---------- Firm Watch page ---------- */
+.watch-list{display:grid;gap:12px;margin:20px 0 32px}
+.watch-row{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:16px;border:1px solid var(--ff-line);border-radius:14px;background:var(--ff-card)}
+.watch-row .meta{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.watch-row small{display:block;color:var(--ff-muted);margin-top:4px}
+@media (max-width:640px){.watch-row{grid-template-columns:auto 1fr}.watch-row .meta{grid-column:1/-1;justify-content:flex-start}}

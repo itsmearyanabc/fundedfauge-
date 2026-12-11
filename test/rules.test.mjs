@@ -282,3 +282,24 @@ test('firm counters: anonymous +1 only, admin read', async () => {
  await assertFails(getDoc(doc(anon(), 'firmStats', 'squad')));
  await assertSucceeds(getDoc(doc(admin(), 'firmStats', 'squad')));
 });
+
+const traderDb = uid => trader(uid);
+test('phase 3: giveaway draws are admin-only, audited and never deleted', async () => {
+ const admin = adminAs('admin-uid', OWNER), trader = traderDb('alice'), anon = env.unauthenticatedContext().firestore();
+ const hex = c => c.repeat(64);
+ const draw = {poolHash: hex('a'), seed: hex('b'), poolSize: 3, poolIds: ['x', 'y', 'z'], index: 1, history: [], drawnAt: serverTimestamp(), drawnBy: 'localtest'};
+ await assertSucceeds(setDoc(doc(admin, 'giveawayDraws', '1765132200000'), draw));
+ await assertFails(getDoc(doc(trader, 'giveawayDraws', '1765132200000')));
+ await assertFails(getDoc(doc(anon, 'giveawayDraws', '1765132200000')));
+ await assertFails(setDoc(doc(trader, 'giveawayDraws', '1765737000000'), draw));
+ await assertFails(setDoc(doc(admin, 'giveawayDraws', 'not-a-week'), draw));
+ // A re-draw can change the seed but must keep the pool and grow the history.
+ await assertSucceeds(updateDoc(doc(admin, 'giveawayDraws', '1765132200000'), {seed: hex('c'), index: 2, history: [{seed: hex('b'), index: 1, reason: 'no response'}]}));
+ await assertFails(updateDoc(doc(admin, 'giveawayDraws', '1765132200000'), {poolSize: 2}));
+ await assertFails(updateDoc(doc(admin, 'giveawayDraws', '1765132200000'), {history: []}));
+ await assertFails(deleteDoc(doc(admin, 'giveawayDraws', '1765132200000')));
+ // The public Payout Wall lives in config (public read, admin write).
+ await assertSucceeds(setDoc(doc(admin, 'config', 'payoutWall'), {items: [], founder: []}));
+ await assertSucceeds(getDoc(doc(anon, 'config', 'payoutWall')));
+ await assertFails(setDoc(doc(trader, 'config', 'payoutWall'), {items: []}));
+});

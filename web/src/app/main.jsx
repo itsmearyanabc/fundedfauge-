@@ -1,5 +1,6 @@
 import '../styles/app.css';
 import {COUNTRIES} from '../shared/countries.js';
+import {TRADING_QUESTIONS} from '../shared/profile.js';
 import {render} from 'preact';
 import {useEffect, useMemo, useState} from 'preact/hooks';
 import {collection, doc, query, where, orderBy, limit, onSnapshot, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp} from 'firebase/firestore';
@@ -624,20 +625,7 @@ function PayoutEditor({state, catalog, uid, profile, user, onClose}) {
 }
 
 // ---------- trading profile card (client spec "Member profile data") ----------
-const Q = [
- {k: 'buySoon', q: 'Are you planning to buy an account soon?', o: ['This week', 'This month', 'Later', 'Just exploring']},
- {k: 'problem', q: 'Biggest problem right now?', o: ['Choosing a firm', 'Passing the challenge', 'Getting paid out', 'Paying from India']},
- {k: 'funded', q: 'Funded right now?', o: ['Yes', 'In a challenge', 'Not yet']},
- {k: 'payouts', q: 'Payouts received so far', o: ['None', '1', '2–5', '6+']},
- {k: 'firms', q: 'Firms you’ve bought from', multi: true, firms: true},
- {k: 'accountTypes', q: 'Account type you prefer', multi: true, o: ['Instant', '1-step', '2-step', 'Futures']},
- {k: 'size', q: 'Usual account size', o: ['$5K–$10K', '$25K', '$50K', '$100K+']},
- {k: 'markets', q: 'Markets', multi: true, o: ['Forex', 'Gold', 'Indices', 'Futures', 'Crypto']},
- {k: 'styles', q: 'Trading style', multi: true, o: ['Scalping', 'Intraday', 'Swing', 'News', 'EA or bot']},
- {k: 'platforms', q: 'Platform', multi: true, o: ['MT5', 'cTrader', 'TradeLocker', 'Tradovate-Rithmic', 'Other']},
- {k: 'pay', q: 'How you pay', multi: true, o: ['UPI', 'Indian card', 'USDT']},
- {k: 'experience', q: 'Experience', o: ['New', 'Under 1 yr', '1–3 yrs', '3+ yrs']}
-];
+const Q = TRADING_QUESTIONS;
 function TradingProfile({profile, uid, catalog}) {
  const [t, setT] = useState(() => ({...(profile.trading || {})}));
  const [busy, setBusy] = useState(false);

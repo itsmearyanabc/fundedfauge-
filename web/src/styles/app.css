@@ -173,3 +173,13 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 .admin-login .btn .spinner{width:16px;height:16px}
 .admin-login .link{background:none;border:0;color:var(--muted);font-weight:600;cursor:pointer;font-size:13px}
 .admin-login .link:hover{color:var(--text)}
+
+/* Rulebook change log: old vs new side by side */
+.diff-row{display:grid;grid-template-columns:150px 1fr 1fr;gap:8px;align-items:start;padding:6px 0;border-top:1px solid var(--line-soft)}
+.diff-old,.diff-new{white-space:pre-wrap;font-size:13px;padding:6px 8px;border-radius:8px}
+.diff-old{background:#ff5a5a14;color:#f3b4b4;text-decoration:line-through;text-decoration-color:#ff5a5a66}
+.diff-new{background:#22e58b14;color:var(--text)}
+@media (max-width:700px){.diff-row{grid-template-columns:1fr}}
+
+/* Firm Watch rows: on phones, details take the full width and the status/edit drop below */
+@media (max-width:600px){.fw-row{flex-wrap:wrap}.fw-row .grow{flex:1 1 calc(100% - 64px);min-width:0}}

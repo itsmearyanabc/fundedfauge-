@@ -13,6 +13,11 @@ The homepage leads with **"Don't just get funded. Get paid."** The visitor:
 - Takes the 3-question **Find my account** quiz (market incl. Futures, instant vs challenge,
   budget) and gets 3 matching firms with their codes.
 - Checks **Payout data**: independent on-chain payout figures, labelled as not a recommendation.
+- Sees a **Trust** chip (good / fair / poor) on firms the team has scored, and an **Under review**
+  warning on firms with problems. **Firm Watch** (`/firm-watch`, in the menu) lists firms under
+  review, delisted firms with the reason, and every score with its breakdown.
+- Scrolls the **Payout Wall**: real payouts members agreed to share (first name, firm, amount,
+  date), with Vaibhav's own payouts pinned first.
 
 **Weekly $50K giveaway pop-up** (when the team has switched it on): opens after 8 seconds or when
 the visitor is about to leave, whichever comes first. They enter **full name, email, WhatsApp

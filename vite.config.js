@@ -8,18 +8,19 @@ const here = import.meta.dirname;
 const root = resolve(here, 'web');
 
 // Public static pages (legal, about, 404) share the homepage header, footer and stylesheet.
-const PAGES = ['privacy', 'terms', 'disclosure', 'risk', 'giveaway-terms', 'about'];
+const PAGES = ['privacy', 'terms', 'disclosure', 'risk', 'giveaway-terms', 'about', 'firm-watch'];
 
-// The country/dial-code list lives in src/shared (imported by the trader app) and is also served
-// unbundled at /site/countries.js for the homepage giveaway form.
+// Plain modules shared by the trader/admin apps (imported from src/shared) and the public site
+// (served unbundled at /site/<name>, e.g. the giveaway form's country list and the Trust Score).
+const SHARED_PUBLIC = ['countries.js', 'trust.js'];
 function sharedCountries() {
-  const file = resolve(root, 'src/shared/countries.js');
+  const file = name => resolve(root, 'src/shared', name);
   return {
-    name: 'shared-countries',
+    name: 'shared-public-modules',
     configureServer(server) {
-      server.middlewares.use('/site/countries.js', (req, res) => { res.setHeader('Content-Type', 'text/javascript'); res.end(readFileSync(file, 'utf8')); });
+      for (const name of SHARED_PUBLIC) server.middlewares.use('/site/' + name, (req, res) => { res.setHeader('Content-Type', 'text/javascript'); res.end(readFileSync(file(name), 'utf8')); });
     },
-    generateBundle() { this.emitFile({type: 'asset', fileName: 'site/countries.js', source: readFileSync(file, 'utf8')}); }
+    generateBundle() { for (const name of SHARED_PUBLIC) this.emitFile({type: 'asset', fileName: 'site/' + name, source: readFileSync(file(name), 'utf8')}); }
   };
 }
 

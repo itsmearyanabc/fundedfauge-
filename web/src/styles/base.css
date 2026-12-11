@@ -90,6 +90,7 @@ img{max-width:100%}
 .stat.violet{--glow:#e0b84c26;--accent:var(--violet)}
 .stat.amber{--glow:#e0b84c1f;--accent:var(--amber)}
 .stat.blue{--glow:#c9c3b01f;--accent:var(--blue)}
+.stat.red{--glow:#ff5a5a1f;--accent:var(--red)}
 
 /* Hero banner */
 .welcome{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:26px 28px;margin-bottom:18px;border-radius:22px;

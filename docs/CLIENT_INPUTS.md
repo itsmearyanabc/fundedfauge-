@@ -31,6 +31,16 @@ Missing links or decisions:
 - **FXIFY**: keep or drop? Hidden for now (no partnership link).
 - **FTMO** is on the RBI Alert List: confirm you want it listed with the warning note.
 
+## Firm Watch (please confirm)
+
+- **Trust Score weights** (draft): start at 100; payout speed −0 / −10 / −20 / −35 (1–2 days /
+  3–5 / 6–10 / 10+ days); −8 per verified payout denial in 90 days (max −40); −5 per rule change
+  in 90 days (max −20); India payments: UPI and card 0, only one of them −5, neither −15.
+  80+ shows as good, 60–79 fair, below 60 poor.
+- **Policy wording**: when a firm goes Under review and when it is Delisted (e.g. "3 verified
+  payout denials in 30 days"). This text is shown publicly.
+- **First 4 sponsor firms** for the weekly giveaway.
+
 ## About page and social proof
 
 - Vaibhav's photo (square) and a short story (3–5 short paragraphs) → Admin → Site settings.

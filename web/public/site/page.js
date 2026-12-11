@@ -1,8 +1,15 @@
 // Static pages (legal, about, 404): shared chrome plus contact and community links from config/site.
-import {esc, safeUrl} from './render.mjs';
+import {esc, safeUrl, payoutWallItems, payoutWallHtml} from './render.mjs';
 import {initChrome} from './chrome.js';
 
 initChrome();
+const wallBox = document.querySelector('[data-payout-wall]');
+if (wallBox && window.FF?.ready) FF.doc('config/payoutWall').then(wall => {
+ const items = payoutWallItems(wall, 9);
+ if (!items.length) return;
+ wallBox.querySelector('[data-payout-wall-list]').innerHTML = payoutWallHtml(items);
+ wallBox.hidden = false;
+}).catch(() => {});
 const emailOk = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v || '');
 if (window.FF?.ready) FF.doc('config/site').then(site => {
  if (!site) return;

@@ -255,6 +255,18 @@ service cloud.firestore {
     match /rulebookLog/{id} {
       allow read, create: if isAdmin();
     }
+    // Weekly giveaway draws: the audit trail. One doc per week (id = week start in ms). Never deleted;
+    // a re-draw keeps every earlier winner, seed and reason in `history`.
+    match /giveawayDraws/{week} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && week.matches('^[0-9]{12,14}$')
+        && data().poolHash is string && data().poolHash.matches('^[a-f0-9]{64}$')
+        && data().seed is string && data().seed.matches('^[a-f0-9]{64}$')
+        && data().poolSize is int && data().poolSize > 0 && data().drawnAt == request.time;
+      allow update: if isAdmin() && data().poolHash == resource.data.poolHash && data().poolSize == resource.data.poolSize
+        && data().history.size() >= resource.data.get('history', []).size();
+      allow delete: if false;
+    }
     match /users/{uid}/unlocks/{id} {
       allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
       allow write: if isAdmin();

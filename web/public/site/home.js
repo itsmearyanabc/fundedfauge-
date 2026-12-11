@@ -1,6 +1,7 @@
 // FundedFauj homepage: rankings, firm details, quiz, giveaway strip and community links.
 // Data comes from Firestore (config/catalog, config/site, config/giveaway) through window.FF (legacy/data.js).
-import {esc, firmRow, firmLogo, ranked, offerActive, safeUrl, TYPES, PAYMENTS} from './render.mjs';
+import {esc, firmRow, firmLogo, ranked, offerActive, safeUrl, TYPES, PAYMENTS, payoutWallItems, payoutWallHtml} from './render.mjs';
+import {trustScore, WATCH_STATUS} from './trust.js';
 import {initChrome, toast, openModal, closeModal, copyText} from './chrome.js';
 
 window.escapeHTML = esc; // used by legacy/payouts.js
@@ -19,7 +20,7 @@ function renderPicks() {
  const all = ranked(firms);
  const shown = all.filter(f => (type === 'all' || (f.types || []).includes(type)) && (!q || f.name.toLowerCase().includes(q)));
  list.innerHTML = shown.length
-  ? shown.map(f => firmRow(f, all.indexOf(f) + 1)).join('')
+  ? shown.map(f => firmRow(f, all.indexOf(f) + 1, {trust: trustScore})).join('')
   : `<div class="empty"><h3>No firms match</h3><p>${type !== 'all' ? `We haven't confirmed ${esc(TYPES[type])} accounts for a partner yet. ` : ''}Try another filter.</p><p style="margin-top:14px"><button class="btn btn-secondary btn-sm" type="button" data-reset>Show all firms</button></p></div>`;
 }
 function render() {
@@ -56,13 +57,18 @@ function detail(id) {
  openModal(`
   <div style="display:flex;gap:14px;align-items:center">${firmLogo(f)}<div><div class="eyebrow">${f.featured ? '★ Top pick' : 'Partner firm'}</div></div></div>
   <h2 id="modal-title">${esc(f.name)}</h2>
+  ${f.why ? `<p style="color:var(--ff-cream);font-weight:600">${esc(f.why)}</p>` : ''}
   ${f.description ? `<p>${esc(f.description)}</p>` : ''}
+  ${f.priceUsd || f.priceInr ? `<p style="margin-top:10px"><strong style="color:var(--ff-cream)">Accounts from:</strong> ${[f.priceUsd ? '$' + Number(f.priceUsd).toLocaleString('en-US') : '', f.priceInr ? '₹' + Number(f.priceInr).toLocaleString('en-IN') : ''].filter(Boolean).join(' · ')}</p>` : ''}
+  ${f.indiaNote ? `<p class="fine" style="margin-top:6px">🇮🇳 ${esc(f.indiaNote)}</p>` : ''}
   ${types || pays ? `<p style="margin-top:10px">${types ? `<strong style="color:var(--ff-cream)">Accounts:</strong> ${esc(types)}<br>` : ''}${pays ? `<strong style="color:var(--ff-cream)">Payments:</strong> ${esc(pays)}` : ''}</p>` : ''}
   ${code ? `<div class="promo"><strong style="color:var(--ff-cream)">Use code ${esc(code)}${active && f.discount ? ` · ${esc(f.discount)}` : ''}</strong>
    <div class="promo-row"><input readonly value="${esc(code)}" aria-label="Discount code"><button class="btn btn-gold btn-sm" type="button" data-copy="${esc(code)}" data-firm="${esc(f.id)}">Copy code</button></div>
    ${f.offer ? `<p class="fine" style="margin-top:10px">${esc(f.offer)}</p>` : ''}</div>`
   : `<div class="promo"><strong style="color:var(--ff-cream)">No code needed.</strong> <span>Buy through our link so your purchase is tracked to FundedFauj.</span></div>`}
   ${f.rbiAlert ? '<p class="fine" style="margin-top:14px;color:var(--ff-gold)">⚠ This firm appears on the RBI Alert List. <a href="/risk">Read our risk note</a> before you buy.</p>' : ''}
+  ${f.watch?.status === 'review' ? `<p class="fine" style="margin-top:14px;color:var(--ff-gold)">⚠ ${WATCH_STATUS.review} by Firm Watch${f.watch.reason ? `: ${esc(f.watch.reason)}` : ''}. <a href="/firm-watch">See why</a>.</p>` : ''}
+  ${(() => { const t = trustScore(f); return t ? `<div class="trust-box"><span class="trust ${t.band}">Trust ${t.score}</span><ul>${t.parts.map(p => `<li><span>${esc(p.label)}</span><strong>${p.points ? p.points : '✓'}</strong></li>`).join('')}</ul><a href="/firm-watch">How the Trust Score works</a></div>` : ''; })()}
   <ul class="modal-list"><li>Check the total price and any activation fee at checkout.</li><li>Read the daily loss, drawdown and payout rules.</li><li>After buying, add the account in your dashboard for support.</li></ul>
   <div class="modal-actions">${link ? `<a class="btn btn-primary" href="${esc(link)}" target="_blank" rel="noopener sponsored" data-out="${esc(f.id)}">Go to ${esc(f.name)}</a>` : ''}<button class="btn btn-secondary" type="button" data-close>Keep comparing</button></div>`);
 }
@@ -168,6 +174,12 @@ if (window.FF?.ready) {
  FF.catalog().then(data => { if (Array.isArray(data)) { firms = data; window.FF_FIRMS = data; if (view === 'picks') renderPicks(); } }).catch(() => {});
  FF.doc('config/giveaway').then(giveawayInfo).catch(() => {});
  FF.doc('config/site').then(community).catch(() => {});
+ FF.doc('config/payoutWall').then(wall => {
+  const items = payoutWallItems(wall);
+  if (!items.length) return;
+  document.querySelector('#payout-wall-list').innerHTML = payoutWallHtml(items);
+  document.querySelector('#payout-wall').hidden = false;
+ }).catch(() => {});
 }
 // Pre-rendered firm data (from the build) lets details and the quiz work before Firestore answers.
 try { window.FF_FIRMS = JSON.parse(document.querySelector('#firm-data')?.textContent || '[]'); } catch { window.FF_FIRMS = []; }

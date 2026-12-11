@@ -1,5 +1,5 @@
 import {signal, computed} from '@preact/signals';
-import {collection, doc, onSnapshot, query, orderBy, limit, addDoc, serverTimestamp} from 'firebase/firestore';
+import {collection, doc, onSnapshot, query, orderBy, limit, where, addDoc, serverTimestamp, Timestamp} from 'firebase/firestore';
 import {db} from '../shared/firebase.js';
 import {fail} from '../shared/ui.jsx';
 
@@ -20,6 +20,9 @@ export const giveawayConfig = signal(undefined); // config/giveaway: first draw 
 export const rulebooks = signal(undefined);      // rulebooks/{firm}_{model}_{size}
 export const memberPayouts = signal(undefined);  // payouts/{id}: payout log entries from members
 export const firmStats = signal({});             // firmStats/{firmId}: copies, clicks, views
+export const draws = signal(undefined);          // giveawayDraws/{weekStartMs}: audited weekly draws
+export const ruleLog = signal(undefined);        // rulebookLog in the last 180 days (Firm Watch + rule diffs)
+export const payoutWall = signal(undefined);     // config/payoutWall: public wall (founder posts + approved member payouts)
 export const me = signal(null); // {email, role, name}
 
 const rows = snap => snap.docs.map(d => ({id: d.id, ...d.data()}));
@@ -40,7 +43,10 @@ export function startStore() {
   onSnapshot(doc(db, 'config', 'giveaway'), s => { giveawayConfig.value = s.exists() ? s.data() : {}; }, fail),
   onSnapshot(collection(db, 'rulebooks'), s => { rulebooks.value = rows(s); }, fail),
   onSnapshot(query(collection(db, 'payouts'), orderBy('createdAt', 'desc')), s => { memberPayouts.value = rows(s); }, fail),
-  onSnapshot(collection(db, 'firmStats'), s => { firmStats.value = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); }, () => {})
+  onSnapshot(collection(db, 'firmStats'), s => { firmStats.value = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); }, () => {}),
+  onSnapshot(collection(db, 'giveawayDraws'), s => { draws.value = rows(s).sort((a, b) => Number(b.id) - Number(a.id)); }, fail),
+  onSnapshot(query(collection(db, 'rulebookLog'), where('at', '>=', Timestamp.fromMillis(Date.now() - 180 * 86400000))), s => { ruleLog.value = rows(s).sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0)); }, fail),
+  onSnapshot(doc(db, 'config', 'payoutWall'), s => { payoutWall.value = s.exists() ? s.data() : {items: [], founder: []}; }, fail)
  );
 }
 
@@ -72,10 +78,12 @@ export const people = computed(() => {
  const time = v => (v?.toMillis ? v.toMillis() : v ? Date.parse(v) : 0);
  for (const l of leads.value) add(l.email, {name: l.name, joinedAt: time(l.createdAt), source: 'email lead', consent: l.consent});
  for (const m of members.value) add(m.email, {name: m.name, whatsapp: m.whatsapp, country: m.country, joinedAt: time(m.createdAt), source: 'giveaway', consent: m.consent});
- for (const u of users.value) add(u.email, {name: u.name, uid: u.id, whatsapp: u.phone || undefined, countryName: u.country, joinedAt: time(u.createdAt), source: 'google', status: u.status, consent: u.consent});
+ for (const u of users.value) add(u.email, {name: u.name, uid: u.id, whatsapp: u.phone || undefined, countryName: u.country, joinedAt: time(u.createdAt), source: 'google', status: u.status, consent: u.consent, trading: u.trading, found: u.source});
  for (const e of entries.value) { const p = map.get(e.email); if (p) { p.entries += 1; p.lastEntry = Math.max(p.lastEntry || 0, time(e.createdAt)); if (!p.whatsapp) p.whatsapp = e.whatsapp; } }
  const byUid = {};
  for (const x of purchases.value || []) if (x.status !== 'rejected') byUid[x.uid] = (byUid[x.uid] || 0) + (x.quantity || 1);
- for (const p of map.values()) if (p.uid) p.accounts = byUid[p.uid] || 0;
+ const paid = {};
+ for (const x of memberPayouts.value || []) if (x.status !== 'rejected') paid[x.uid] = (paid[x.uid] || 0) + 1;
+ for (const p of map.values()) if (p.uid) { p.accounts = byUid[p.uid] || 0; p.payouts = paid[p.uid] || 0; }
  return [...map.values()].sort((a, b) => b.joinedAt - a.joinedAt);
 });

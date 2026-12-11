@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<!--HEAD-->
+<title>Firm Watch: Prop Firm Trust Scores & Delisted Firms | FundedFauj</title>
+<meta name="description" content="FundedFauj Firm Watch: which prop firms are under review or delisted for payout problems, and how our Trust Score is calculated.">
+<link rel="canonical" href="%SITE_URL%/firm-watch">
+<meta property="og:title" content="Firm Watch | FundedFauj">
+<meta property="og:description" content="FundedFauj Firm Watch: which prop firms are under review or delisted for payout problems, and how our Trust Score is calculated.">
+<meta property="og:image" content="%SITE_URL%/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="ff-project" content="%VITE_FIREBASE_PROJECT_ID%">
+<meta name="ff-key" content="%VITE_FIREBASE_API_KEY%">
+<meta name="ff-firestore-emulator" content="%VITE_FIRESTORE_EMULATOR%">
+</head>
+<body>
+<!--HEADER-->
+<main id="main" class="page wrap">
+ <div class="eyebrow">Firm Watch</div>
+ <h1>Which firms actually pay</h1>
+ <div class="prose">
+  <p style="font-size:19px">We track payout speed, verified payout denials from our members, rule changes and Indian payment options for every firm we list. Firms that keep denying payouts are put under review, and can be delisted.</p>
+  <div id="watch-live">
+   <h2>Under review</h2>
+   <div class="watch-list" id="watch-review"><p class="fine">No firms are under review right now.</p></div>
+   <h2>Delisted</h2>
+   <div class="watch-list" id="watch-delisted"><p class="fine">No firms have been delisted.</p></div>
+   <h2>Trust Scores</h2>
+   <div class="watch-list" id="watch-scores"><p class="fine">Scores appear once we have enough payout data for a firm.</p></div>
+  </div>
+  <h2>How the Trust Score works</h2>
+  <p>Every firm starts at 100. Points come off for:</p>
+  <ul>
+   <li><strong>Payout speed:</strong> 0 for 1–2 days, −10 for 3–5 days, −20 for 6–10 days, −35 if it is often slower.</li>
+   <li><strong>Verified payout denials</strong> in the last 90 days: −8 each, up to −40. We count a denial only after checking the member's report.</li>
+   <li><strong>Rule changes</strong> in the last 90 days: −5 each, up to −20.</li>
+   <li><strong>Indian payments:</strong> 0 for UPI and Indian cards, −5 for only one of them, −15 for neither.</li>
+  </ul>
+  <p>We only show a score when we have real payout data. A score is our opinion based on what we have seen, not financial advice. <a href="/risk">Read the risk disclaimer</a>.</p>
+  <h2>Report a firm</h2>
+  <p>Payout denied unfairly, or rules changed without notice? <a href="/signin">Sign in</a> and use <strong>Support → Report a firm</strong>. Verified reports count toward the score.</p>
+ </div>
+</main>
+<!--FOOTER-->
+<dialog id="modal" aria-labelledby="modal-title"><button class="modal-close" type="button" aria-label="Close">×</button><div id="modal-body"></div></dialog>
+<script src="/legacy/data.js"></script>
+<script type="module" src="/site/page.js">
+</script>
+<script type="module" src="/site/firm-watch.js"></script>
+<script type="module" src="/site/giveaway.js"></script>
+</body>
+</html>

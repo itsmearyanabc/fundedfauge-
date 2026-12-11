@@ -7,7 +7,8 @@ import {label} from '../shared/format.js';
 import {startStore, me, users, purchases, tickets, unreadTickets, pendingPurchases, pendingPayouts} from './store.js';
 import {Dashboard, Users, UserDetail, Purchases, FundedAccounts, Tickets} from './pages.jsx';
 import {Popups, Promos, Catalog, Members, Settings, Team} from './content.jsx';
-import {Rulebooks, MemberPayouts} from './members-area.jsx';
+import {Rulebooks, MemberPayouts, FirmWatch} from './members-area.jsx';
+import {Giveaway} from './giveaway.jsx';
 
 function Gate() {
  const user = authUser.value;
@@ -115,6 +116,8 @@ function AdminApp({user}) {
   {id: 'rulebooks', label: 'Rulebooks', icon: 'file'},
   {id: 'payouts', label: 'Member payouts', icon: 'trend', badge: pendingPayouts.value || null},
   {section: 'MARKETING'},
+  {id: 'giveaway', label: 'Giveaway', icon: 'spark'},
+  {id: 'firmwatch', label: 'Firm Watch', icon: 'shield'},
   {id: 'popups', label: 'Pop-ups', icon: 'megaphone'},
   {id: 'promos', label: 'Promo codes', icon: 'tag'},
   {id: 'catalog', label: 'Firms & listings', icon: 'catalog'},
@@ -125,7 +128,7 @@ function AdminApp({user}) {
  const [page, param] = route;
  const view = {
   dashboard: <Dashboard />, accounts: <FundedAccounts />, users: param && param !== 'bought' ? <UserDetail id={param} /> : <Users param={param} />,
-  purchases: <Purchases param={param} />, tickets: <Tickets param={param} />, members: <Members />, leads: <Members />, settings: <Settings />, rulebooks: <Rulebooks />, payouts: <MemberPayouts />, popups: <Popups />, promos: <Promos />, catalog: <Catalog />, team: <Team />
+  purchases: <Purchases param={param} />, tickets: <Tickets param={param} />, members: <Members />, leads: <Members />, settings: <Settings />, rulebooks: <Rulebooks />, payouts: <MemberPayouts />, giveaway: <Giveaway />, firmwatch: <FirmWatch />, popups: <Popups />, promos: <Promos />, catalog: <Catalog />, team: <Team />
  }[page] || <Dashboard />;
  return (
   <Shell brandTag="ADMIN" nav={nav} active={page} user={{displayName: me.value?.name, email: `${label(me.value?.role)} · ID ${me.value?.id}`}} onSignOut={async () => { await signOut(); location.href = '/'; }}
@@ -136,7 +139,7 @@ function AdminApp({user}) {
   </Shell>
  );
 }
-const titles = {dashboard: 'Dashboard', accounts: 'Funded accounts', users: 'Users', purchases: 'Purchases', tickets: 'Tickets', members: 'Members', leads: 'Members', rulebooks: 'Rulebooks', payouts: 'Member payouts', settings: 'Site settings', popups: 'Pop-ups', promos: 'Promo codes', catalog: 'Firms & listings', team: 'Team'};
+const titles = {dashboard: 'Dashboard', accounts: 'Funded accounts', users: 'Users', purchases: 'Purchases', tickets: 'Tickets', members: 'Members', leads: 'Members', rulebooks: 'Rulebooks', payouts: 'Member payouts', giveaway: 'Giveaway', firmwatch: 'Firm Watch', settings: 'Site settings', popups: 'Pop-ups', promos: 'Promo codes', catalog: 'Firms & listings', team: 'Team'};
 
 // Ctrl/⌘+K: jump to any page, user, order or ticket.
 function Palette({onClose, nav}) {

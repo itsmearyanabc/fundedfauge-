@@ -8,6 +8,7 @@ import {Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, Sear
 import {date, dateTime, ago, label, pct, isoDay, toCsv, download} from '../shared/format.js';
 import {DataTable} from './table.jsx';
 import {catalog, popups, popupStats, admins, purchases, me, members, entries, people, siteConfig, giveawayConfig, firmStats} from './store.js';
+import {TRADING_QUESTIONS} from '../shared/profile.js';
 
 const loading = () => <div class="view"><Skeleton rows={4} /></div>;
 const saveCatalog = firms => setDoc(doc(db, 'config', 'catalog'), {firms, updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''});
@@ -210,7 +211,8 @@ function FirmEditor({firm, list, onClose}) {
   if (!f.name.trim() || !id) return toast('Add a name.', 'error');
   if (!/^https:\/\//.test(f.url)) return toast('Website must start with https://', 'error');
   if (isNew && list.some(x => x.id === id)) return toast('A firm with this ID already exists.', 'error');
-  const clean = {...f, id, name: f.name.trim(), code: (f.code || '').trim(), discount: (f.discount || '').trim(), sizes: Object.fromEntries((f.types || []).map(t => [t, parseSizes(sizeText[t])]).filter(([, v]) => v.length)), order: Number(f.order) || list.length + 1};
+  const clean = {...f, id, name: f.name.trim(), code: (f.code || '').trim(), discount: (f.discount || '').trim(), why: (f.why || '').trim(), indiaNote: (f.indiaNote || '').trim(),
+   priceUsd: f.priceUsd === '' || f.priceUsd == null ? null : Math.max(0, Math.round(Number(f.priceUsd))), priceInr: f.priceInr === '' || f.priceInr == null ? null : Math.max(0, Math.round(Number(f.priceInr))), sizes: Object.fromEntries((f.types || []).map(t => [t, parseSizes(sizeText[t])]).filter(([, v]) => v.length)), order: Number(f.order) || list.length + 1};
   try { await saveCatalog(isNew ? [...list, clean] : list.map(x => (x.id === firm.id ? clean : x))); toast('Saved.'); onClose(); } catch (e) { fail(e); }
  };
  return (
@@ -225,6 +227,10 @@ function FirmEditor({firm, list, onClose}) {
     <Field label="Offer" id="fe-o"><input class="input" id="fe-o" maxLength={300} value={f.offer} onInput={e => set('offer', e.currentTarget.value)} /></Field>
     <Field label="Auto-apply link" id="fe-ou"><input class="input" id="fe-ou" type="url" value={f.offerUrl} onInput={e => set('offerUrl', e.currentTarget.value)} /></Field>
     <Field label="Offer expires" id="fe-x"><input class="input" id="fe-x" type="date" value={f.expires} onInput={e => set('expires', e.currentTarget.value)} /></Field>
+    <Field label="Why we pick it" hint="One line shown on the firm’s card, e.g. “Fast payouts, accepts UPI”" span id="fe-w"><input class="input" id="fe-w" maxLength={120} value={f.why || ''} onInput={e => set('why', e.currentTarget.value)} /></Field>
+    <Field label="Cheapest account (USD)" hint="Leave empty if unknown. Don’t guess." id="fe-pu"><input class="input" id="fe-pu" type="number" min="0" step="1" value={f.priceUsd ?? ''} onInput={e => set('priceUsd', e.currentTarget.value)} /></Field>
+    <Field label="Cheapest account (₹)" hint="As charged to Indian cards/UPI, if different" id="fe-pi"><input class="input" id="fe-pi" type="number" min="0" step="1" value={f.priceInr ?? ''} onInput={e => set('priceInr', e.currentTarget.value)} /></Field>
+    <Field label="India note" hint="e.g. “UPI via Cashfree; GST added at checkout”" span id="fe-in"><input class="input" id="fe-in" maxLength={160} value={f.indiaNote || ''} onInput={e => set('indiaNote', e.currentTarget.value)} /></Field>
     <Field label="Rank" id="fe-r"><input class="input" id="fe-r" type="number" min="1" value={f.order} onInput={e => set('order', e.currentTarget.value)} /></Field>
     <Field label="Short mark" hint="2–4 letters if there’s no logo" id="fe-m"><input class="input" id="fe-m" maxLength={4} value={f.mark} onInput={e => set('mark', e.currentTarget.value)} /></Field>
     <Field label="Account types" hint="Used by the homepage filters and quiz" span><div class="pill-select">{TYPE_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={(f.types || []).includes(k)} onChange={() => toggleIn('types', k)} />{l}</label>)}</div></Field>
@@ -338,26 +344,58 @@ function ChangePassword() {
 // =============== MEMBERS (one list: Google sign-ins + giveaway entrants + old email leads) ===============
 const SOURCE_LABEL = {google: 'Google account', giveaway: 'Giveaway', 'email lead': 'Email lead'};
 const COUNTRY = new Intl.DisplayNames(['en'], {type: 'region'});
+// Segment filters: every trading-profile answer plus a few behaviour filters (spec: "buying this month,
+// prefers 1-step, pays with UPI").
+const answer = (p, k) => p.trading?.[k];
+const matchesSeg = (p, seg) => Object.entries(seg).every(([k, v]) => {
+ if (!v) return true;
+ if (k === 'discord') return v === 'yes' ? !!answer(p, 'discord') : !answer(p, 'discord');
+ if (k === 'paidOut') return v === 'yes' ? p.payouts > 0 : !p.payouts;
+ if (k === 'city') return (answer(p, 'city') || '').toLowerCase().includes(v.toLowerCase());
+ const a = answer(p, k);
+ return Array.isArray(a) ? a.includes(v) : a === v;
+});
 export function Members() {
  const [q, setQ] = useState('');
  const [filter, setFilter] = useState('all');
+ const [seg, setSeg] = useState({});
+ const [showSeg, setShowSeg] = useState(false);
+ const segCount = Object.values(seg).filter(Boolean).length;
  const query = useDebounced(q).toLowerCase();
  const list = people.value;
  if (!list) return loading();
  const week = weekStartMs();
  const inWeek = new Set((entries.value || []).filter(e => e.weekStart?.toMillis?.() === week).map(e => e.email));
- const rows = list.filter(p => (filter === 'all' || (filter === 'google' ? p.uid : filter === 'whatsapp' ? p.whatsapp : filter === 'bought' ? p.accounts > 0 : filter === 'week' ? inWeek.has(p.email) : true))
+ const rows = list.filter(p => matchesSeg(p, seg)).filter(p => (filter === 'all' || (filter === 'google' ? p.uid : filter === 'whatsapp' ? p.whatsapp : filter === 'bought' ? p.accounts > 0 : filter === 'week' ? inWeek.has(p.email) : true))
   && (!query || [p.name, p.email, p.whatsapp].some(v => (v || '').toLowerCase().includes(query))));
  const csv = () => download(`fundedfauj-members-${isoDay(new Date())}.csv`, toCsv(rows, [
   {label: 'Name', value: r => r.name}, {label: 'Email', value: r => r.email}, {label: 'WhatsApp', value: r => r.whatsapp},
   {label: 'Country', value: r => (r.country ? COUNTRY.of(r.country) : r.countryName) || ''}, {label: 'Source', value: r => r.sources.map(x => SOURCE_LABEL[x] || x).join(' + ')},
   {label: 'Google account', value: r => (r.uid ? 'yes' : 'no')}, {label: 'Consent', value: r => (r.consent ? 'yes' : 'no')}, {label: 'Giveaway entries', value: r => r.entries},
-  {label: 'Accounts bought', value: r => r.accounts}, {label: 'Joined', value: r => (r.joinedAt ? new Date(r.joinedAt) : '')}]));
+  {label: 'Accounts bought', value: r => r.accounts}, {label: 'Payouts logged', value: r => r.payouts || 0},
+  ...TRADING_QUESTIONS.map(x => ({label: x.short, value: r => { const a = r.trading?.[x.k]; return Array.isArray(a) ? a.map(v => (x.firms ? firmName(v) : v)).join(', ') : a || ''; }})),
+  {label: 'State / city', value: r => r.trading?.city || ''}, {label: 'Discord', value: r => r.trading?.discord || ''},
+  {label: 'Found us via', value: r => r.found ? [r.found.utm_source, r.found.utm_campaign, r.found.referrer].filter(Boolean).join(' / ') : ''},
+  {label: 'Joined', value: r => (r.joinedAt ? new Date(r.joinedAt) : '')}]));
+ const firmName = id => (catalog.value || []).find(f => f.id === id)?.name || id;
  return (
   <div class="view">
    <Topbar eyebrow="MEMBERS" title="Everyone in the Fauj" subtitle="Google sign-ins, giveaway entrants and earlier email sign-ups, merged by email address.">
-    <button class="btn btn-ghost" onClick={csv}><Icon name="download" />Export CSV</button>
+    <button class={'btn ' + (segCount ? 'btn-primary' : 'btn-ghost')} onClick={() => setShowSeg(v => !v)}><Icon name="filter" />Segment{segCount ? ` (${segCount})` : ''}</button>
+    <button class="btn btn-ghost" onClick={csv}><Icon name="download" />Export {segCount || filter !== 'all' || q ? `${rows.length} ` : ''}CSV</button>
    </Topbar>
+   {showSeg && <div class="card" style={{padding: 18, marginBottom: 16}}>
+    <div class="card-head"><div><h2>Build a segment</h2><p class="fine" style={{margin: '4px 0 0'}}>Combine answers from members’ trading profiles. Only members who filled in the card can match a profile filter.</p></div>
+     {segCount > 0 && <button class="btn btn-ghost btn-sm" onClick={() => setSeg({})}><Icon name="x" />Clear</button>}</div>
+    <div class="form-grid" style={{gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))'}}>
+     {TRADING_QUESTIONS.map(x => <Field key={x.k} label={x.short} id={'sg-' + x.k}><select class="input" id={'sg-' + x.k} value={seg[x.k] || ''} onChange={e => { const v = e.currentTarget.value; setSeg(cur => ({...cur, [x.k]: v})); }}>
+      <option value="">Any</option>{(x.firms ? (catalog.value || []).map(f => [f.id, f.name]) : x.o.map(v => [v, v])).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>)}
+     <Field label="State / city contains" id="sg-city"><input class="input" id="sg-city" value={seg.city || ''} placeholder="e.g. Pune" onInput={e => { const v = e.currentTarget.value; setSeg(cur => ({...cur, city: v})); }} /></Field>
+     <Field label="Discord linked" id="sg-dc"><select class="input" id="sg-dc" value={seg.discord || ''} onChange={e => { const v = e.currentTarget.value; setSeg(cur => ({...cur, discord: v})); }}><option value="">Any</option><option value="yes">Yes</option><option value="no">No</option></select></Field>
+     <Field label="Logged a payout" id="sg-po"><select class="input" id="sg-po" value={seg.paidOut || ''} onChange={e => { const v = e.currentTarget.value; setSeg(cur => ({...cur, paidOut: v})); }}><option value="">Any</option><option value="yes">Yes</option><option value="no">No</option></select></Field>
+    </div>
+    <p class="fine" style={{marginTop: 10}}><strong>{rows.length}</strong> {rows.length === 1 ? 'member matches' : 'members match'}. Export CSV downloads exactly this list with every profile answer.</p>
+   </div>}
    <div class="stats">
     <Stat icon="users" label="Members" value={list.length} hint={`${list.filter(p => p.joinedAt > Date.now() - 7 * 86400000).length} joined in the last 7 days`} />
     <Stat icon="phone" tone="green" label="With WhatsApp" value={list.filter(p => p.whatsapp).length} hint={`${pct(list.filter(p => p.whatsapp).length, list.length)}% of members`} />

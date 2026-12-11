@@ -71,11 +71,13 @@ GitHub Actions cron (every 15 min) ── scripts/index-payouts.mjs ── publi
 | `purchases/{id}` | Trader creates as `pending`, edits/deletes only while pending; admin verifies/rejects + note |
 | `tickets/{id}/messages/{id}` | Support threads; unread flags both ways |
 | `events/{id}` | Append-only history per user — powers the user timeline and live activity feed |
-| `config/catalog` | Firms: order, hidden, featured (Top pick), code (case kept), discount, url (affiliate link), offerUrl, types[instant/1-step/2-step/futures], sizes{model: [usd...]}, payments[upi/card/usdt/crypto], rbiAlert, description |
+| `config/catalog` | Firms: order, hidden, featured (Top pick), code (case kept), discount, url (affiliate link), offerUrl, types[instant/1-step/2-step/futures], sizes{model: [usd...]}, payments[upi/card/usdt/crypto], rbiAlert, description, why, priceUsd, priceInr, indiaNote, `watch` {status active/review/delisted, reason, since, payoutSpeed, denials, ruleChanges} (Firm Watch; Trust Score computed by `web/src/shared/trust.js`, served to the homepage at `/site/trust.js`) |
 | `rulebooks/{firm}_{model}_{size\|all}` + `rulebookLog/*` | Structured payout rules + lastChecked; readable only by admins or a trader with `users/{uid}/unlocks/{same id}` (written by admin on verify). Every save logs a field diff |
 | `payouts/{id}` | Member payout log (firm, amount, currency, paidAt, https proof link, wallConsent); pending → approved/rejected by admin |
 | `firmStats/{firmId}` | Anonymous +1-only copies / clicks / views from the homepage; admin read |
 | `config/site`, `config/giveaway` | Community links, contact email, About story/photo; first draw date + recent winners |
+| `config/payoutWall` | Public Payout Wall: `founder[]` (pinned, may carry an https proof link) + `items[]` (approved member payouts with consent: first name, firm, amount, date only). Rebuilt by the admin app on every approve/reject |
+| `giveawayDraws/{weekStartMs}` | Admin-only audit record of each weekly draw: sorted pool of sha256(email), poolHash, 256-bit seed, index = seed mod eligible, winner, sponsor firm, prize, contact status, 48 h deadline, `history[]` of re-draws. Never deleted; rules keep the pool fixed and history append-only |
 | `popups/{id}`, `popupStats/{id}` | Pop-up campaigns (types giveaway/register/signup/community/announcement), +1-only counters |
 | `giveawayEntries/{weekStartMs}_{sha256(email)}` + `giveawayPhones/{weekStartMs}_{sha256(phone)}` | One entry per email **and** per WhatsApp number per week, enforced by create-only rules written in one batch. Week = Mon 00:00 to Sun 23:59 IST |
 | `members/{sha256(email)}` | Everyone who gave name + email + WhatsApp + consent (giveaway or Google onboarding). Admin-only read. Admin "Members" merges this with `users` and old `leads` |
@@ -141,8 +143,13 @@ Firebase web config) goes in `.env.production`.
   payout log + admin approval, ticket topics from the spec, report a firm + Firm Watch flag,
   anonymous firm counters, first-touch source on sign-up. Countries list moved to
   `web/src/shared/countries.js` (served at `/site/countries.js` by a Vite plugin).
-- **Phase 3:** admin: member segments, affiliate CSV auto-match, giveaway random draw with audit,
-  rules editor + change log, Firm Watch / Trust Score / delisted, Payout Wall, stats.
+- **Phase 3 (admin modules)** — built on branch `feat/phase3-admin-modules`: member segments +
+  segment CSV, affiliate CSV auto-match in Purchases (`admin/affiliate.jsx`, parsed in the browser),
+  Giveaway page with audited random draw / re-draw / publish (`admin/giveaway.jsx`), rulebook
+  change log side by side + "Notify affected" CSV, Firm Watch admin + public `/firm-watch` +
+  Trust chips, Payout Wall (homepage + About) with pinned founder posts, firm price / India note /
+  why-we-pick, dashboard stats (sign-ups by source, code copies & clicks, verified sales per firm).
+  Trust Score weights are a draft for the client to confirm.
 - **Phase 4:** pre-rendered firm / code / compare pages, guides, Hinglish, scheduled rebuilds.
 - **Later (Blaze):** uploads, admin 2FA, AI chatbot, rule watcher, WhatsApp/email sending, Discord bot.
 

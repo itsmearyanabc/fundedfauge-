@@ -25,6 +25,8 @@ live: no refresh needed.
 - **Charts:** new users over time, accounts purchased over time (verified / pending / rejected),
   account type split, top funded accounts by firm, top promo codes.
 - **Conversion funnel:** signed up → finished onboarding → logged a purchase → verified buyer.
+- **Marketing:** sign-ups by source (from `?utm_source=` on the links you share, or the referring
+  site), code copies and link clicks per firm, and verified sales per firm.
 - **Live activity:** the latest sign-ups, purchases and tickets, each linking to its detail.
 
 ## Funded accounts
@@ -57,6 +59,11 @@ unique buyers, entries and spend, with a chart of verified vs pending.
   Duplicate, Bought before joining) or write a note, then **Verify**, **Reject** or **Back to pending**.
 - **Verify unlocks the member's rulebook** for that firm, model and size. Rejecting or moving
   back to pending removes the unlock unless another verified purchase still needs it.
+- **Match affiliate report:** pick the firm, choose the CSV you downloaded from its affiliate
+  dashboard. The file is read in your browser (never uploaded). The order-ID, email and coupon
+  columns are guessed for you (change them if needed). Pending purchases are matched by order ID
+  first, then checkout email; rows whose coupon isn't our code are held back. Check the preview,
+  then **Verify N matched**: each gets the note "Matched in <firm> affiliate report".
 - **Export CSV** for reconciling with each firm's affiliate report.
 
 ## Tickets
@@ -106,7 +113,8 @@ on the homepage, in trader dashboards and in the purchase form immediately.
 ## Firms & listings
 
 The firms on the homepage, in rank order. Add a firm or edit: name, description, affiliate link,
-code, discount, offer, **account types** (drive the homepage filters and quiz), **payment methods**
+code, discount, offer, **why we pick it** (one line on the firm's card), **cheapest account in $
+and ₹**, **India note**, **account types** (drive the homepage filters and quiz), **payment methods**
 (tick only what the firm really accepts from India), **Top pick**, **RBI Alert List** warning, and
 **Hidden** (keeps a firm off the site, e.g. while its link is pending). Move up/down or remove.
 
@@ -118,14 +126,41 @@ code, discount, offer, **account types** (drive the homepage filters and quiz), 
 
 Pick a firm to see one slot per model (*all sizes*) and per model + size. **Write / Edit** opens
 the structured fields from the client spec, the firm's rules-page link and **Last checked**.
-**Publish** saves it and records what changed in a change log; **Checked today, no change**
-just refreshes the date. Slots not checked for 30 days show **Check again**. Members only see a
+**Publish** saves it and records what changed in a change log, shown under the form with the old
+and new value side by side (last 180 days); **Checked today, no change** just refreshes the date.
+**Notify affected** downloads a CSV of members with a verified account on that rulebook (name,
+email, WhatsApp, whether they opted in, and what changed) for a WhatsApp/email broadcast.
+Automatic sending comes with the paid plan. Slots not checked for 30 days show **Check again**. Members only see a
 rulebook after one of their purchases for it is verified.
 
 ## Member payouts
 
 Payouts members logged, with proof link and whether they agreed to show it publicly. **Approve**
-real ones (those with consent are ready for the Payout Wall in Phase 3) or **Reject**.
+real ones or **Reject**. Approved payouts with consent go on the public **Payout Wall** (homepage
+and About) straight away, showing only first name, firm, amount and date.
+**Founder payout** pins one of Vaibhav's payouts at the top of the wall, with an optional proof
+link (Instagram reel, YouTube video, screenshot link).
+
+## Giveaway
+
+- Pick the week (Monday to Sunday, India time). See its entries and how many members will be
+  auto-entered (everyone who gave WhatsApp and consent).
+- **Run duplicate check:** counts eligible people after removing repeat emails and WhatsApp numbers.
+- Choose the **sponsor firm** and prize, then **Draw winner**. The draw is random
+  (browser cryptography) and saved permanently: who was in the pool, a fingerprint of the pool,
+  the random number used, the time and who drew it. **Verify draw** re-checks it any time.
+- Track the winner: **Contacted**, **Claimed ✅** or **No response in 48 h** (the reply deadline
+  is shown). **Re-draw** picks someone else and keeps the earlier winner and your reason on record.
+- Once claimed, **Publish winner** adds first name + city to Recent winners on the homepage.
+
+## Firm Watch
+
+Every firm with its status (Active, Under review, Delisted) and Trust Score. **Edit** sets the
+payout speed, verified payout denials (suggested from tickets marked "count for Firm Watch" in
+the last 90 days) and the public reason. Rule changes are counted from the Rulebooks change log;
+Indian payments come from the firm's payment methods. A live preview shows the score.
+**Under review** shows a warning on the firm; **Delisted** removes it from the rankings and lists
+it on `/firm-watch` with the reason. The scoring weights are a draft for the client to confirm.
 
 ## User page: trading profile
 
@@ -150,6 +185,8 @@ Owners can't remove themselves, so the panel can never be locked out by accident
 
 1. **Dashboard:** glance at new users, purchases and open tickets.
 2. **Tickets:** answer anything with a new reply (badge in the sidebar).
-3. **Purchases → Pending:** verify against the firms' affiliate reports; bulk-verify matches.
-4. Weekly: check **Funded accounts** and **Top promo codes**, update **Promo codes** and
+3. **Purchases → Pending:** use **Match affiliate report** with each firm's export; check the rest by hand.
+4. **Member payouts:** approve real ones so the Payout Wall stays fresh.
+5. Sunday/Monday: **Giveaway** → draw, contact the winner, publish once claimed.
+6. Weekly: check **Funded accounts** and **Top promo codes**, update **Promo codes** and
    **Pop-ups** for new offers, export CSVs if needed.
