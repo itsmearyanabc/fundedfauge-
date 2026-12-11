@@ -6,7 +6,7 @@ import {Shell, Icon, Avatar, Chip, fail, useRoute} from '../shared/ui.jsx';
 import {label} from '../shared/format.js';
 import {startStore, me, users, purchases, tickets, unreadTickets, pendingPurchases} from './store.js';
 import {Dashboard, Users, UserDetail, Purchases, FundedAccounts, Tickets} from './pages.jsx';
-import {Popups, Promos, Catalog, Leads, Team} from './content.jsx';
+import {Popups, Promos, Catalog, Members, Settings, Team} from './content.jsx';
 
 function Gate() {
  const user = authUser.value;
@@ -71,7 +71,7 @@ function AdminLogin({trader}) {
  const wait = Math.max(0, Math.ceil((lock.until - now) / 1000));
  return (
   <div class="admin-denied"><form class="card admin-login" onSubmit={submit} noValidate>
-   <img src="/img/brand.svg" alt="FundedFauj" height="34" style={{marginBottom: 16}} />
+   <span class="ff-lockup" style={{marginBottom: 16}} aria-label="FundedFauj"><img src="/img/fauj-icon.svg" alt="" width="34" height="34" /><span>FUNDED<b>FAUJ</b></span></span>
    <h2 style={{marginBottom: 6}}>Admin panel</h2>
    <p class="fine" style={{marginBottom: 20}}>Sign in with your admin ID and password.</p>
    {trader && <p class="note" style={{marginBottom: 16, textAlign: 'left'}}>You’re signed in as trader {trader.email}. Signing in here will sign that account out.</p>}
@@ -106,21 +106,22 @@ function AdminApp({user}) {
   {id: 'dashboard', label: 'Dashboard', icon: 'dashboard'},
   {id: 'accounts', label: 'Funded accounts', icon: 'layers'},
   {section: 'PEOPLE'},
-  {id: 'users', label: 'Users', icon: 'users', badge: null},
+  {id: 'members', label: 'Members', icon: 'users'},
+  {id: 'users', label: 'Google accounts', icon: 'user', badge: null},
   {id: 'purchases', label: 'Purchases', icon: 'wallet', badge: pendingPurchases.value || null},
   {id: 'tickets', label: 'Tickets', icon: 'inbox', badge: unreadTickets.value || null},
-  {id: 'leads', label: 'Email leads', icon: 'mail'},
   {section: 'MARKETING'},
   {id: 'popups', label: 'Pop-ups', icon: 'megaphone'},
   {id: 'promos', label: 'Promo codes', icon: 'tag'},
-  {id: 'catalog', label: 'Best picks', icon: 'catalog'},
+  {id: 'catalog', label: 'Firms & listings', icon: 'catalog'},
   {section: 'SETTINGS'},
+  {id: 'settings', label: 'Site settings', icon: 'settings'},
   {id: 'team', label: 'Team', icon: 'shield'}
  ];
  const [page, param] = route;
  const view = {
   dashboard: <Dashboard />, accounts: <FundedAccounts />, users: param && param !== 'bought' ? <UserDetail id={param} /> : <Users param={param} />,
-  purchases: <Purchases param={param} />, tickets: <Tickets param={param} />, leads: <Leads />, popups: <Popups />, promos: <Promos />, catalog: <Catalog />, team: <Team />
+  purchases: <Purchases param={param} />, tickets: <Tickets param={param} />, members: <Members />, leads: <Members />, settings: <Settings />, popups: <Popups />, promos: <Promos />, catalog: <Catalog />, team: <Team />
  }[page] || <Dashboard />;
  return (
   <Shell brandTag="ADMIN" nav={nav} active={page} user={{displayName: me.value?.name, email: `${label(me.value?.role)} · ID ${me.value?.id}`}} onSignOut={async () => { await signOut(); location.href = '/'; }}
@@ -131,7 +132,7 @@ function AdminApp({user}) {
   </Shell>
  );
 }
-const titles = {dashboard: 'Dashboard', accounts: 'Funded accounts', users: 'Users', purchases: 'Purchases', tickets: 'Tickets', leads: 'Leads', popups: 'Pop-ups', promos: 'Promo codes', catalog: 'Best picks', team: 'Team'};
+const titles = {dashboard: 'Dashboard', accounts: 'Funded accounts', users: 'Users', purchases: 'Purchases', tickets: 'Tickets', members: 'Members', leads: 'Members', settings: 'Site settings', popups: 'Pop-ups', promos: 'Promo codes', catalog: 'Firms & listings', team: 'Team'};
 
 // Ctrl/⌘+K: jump to any page, user, order or ticket.
 function Palette({onClose, nav}) {

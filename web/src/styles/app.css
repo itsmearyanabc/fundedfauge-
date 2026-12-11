@@ -18,7 +18,7 @@ kbd{margin-left:auto;font:600 11px/1 'DM Sans',sans-serif;color:var(--faint);bor
 
 /* stats */
 .stat.clickable{cursor:pointer;transition:border-color .2s,transform .2s var(--ease)}
-.stat.clickable:hover{border-color:#2f4c3d;transform:translateY(-2px)}
+.stat.clickable:hover{border-color:#4a4e3d;transform:translateY(-2px)}
 .stat .hint{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .delta{font-weight:700;font-size:12px;color:var(--muted)}
 .delta.up{color:var(--mint)}
@@ -40,7 +40,7 @@ kbd{margin-left:auto;font:600 11px/1 'DM Sans',sans-serif;color:var(--faint);bor
 .funnel{display:grid;gap:10px}
 .funnel-step{display:grid;grid-template-columns:150px 1fr 90px;align-items:center;gap:12px;font-size:14px}
 .funnel-step .bar{height:30px;border-radius:9px;background:var(--surface-3);overflow:hidden}
-.funnel-step .bar span{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--mint),var(--violet));transition:width .8s var(--ease)}
+.funnel-step .bar span{display:block;height:100%;border-radius:9px;background:var(--mint);transition:width .8s var(--ease)}
 .funnel-step strong{text-align:right;font-family:Manrope,sans-serif}
 .funnel-step small{color:var(--faint);display:block;text-align:right;font-size:12px}
 
@@ -52,7 +52,7 @@ table.data th[aria-sort] .arrow{opacity:1;color:var(--mint)}
 table.data td .row-actions{display:flex;gap:6px;justify-content:flex-end}
 table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 .pager{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;color:var(--muted);font-size:13px}
-.bulkbar{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:12px;border-radius:14px;background:#9bf4b80f;border:1px solid #9bf4b833;font-size:14px}
+.bulkbar{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:12px;border-radius:14px;background:#22e58b0f;border:1px solid #22e58b33;font-size:14px}
 .bulkbar strong{margin-right:auto}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .filters select.input,.filters input.input{width:auto;min-width:140px;min-height:40px;padding:8px 12px}
@@ -79,7 +79,7 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 
 /* command palette */
 .palette-wrap{position:fixed;inset:0;z-index:90;display:grid;justify-items:center;align-items:start;padding-top:12vh}
-.palette{position:relative;z-index:91;width:min(640px,calc(100vw - 24px));border-radius:18px;background:#0b1410;border:1px solid #2f4c3d;box-shadow:var(--shadow);overflow:hidden;animation:viewIn .25s var(--ease)}
+.palette{position:relative;z-index:91;width:min(640px,calc(100vw - 24px));border-radius:18px;background:#0b1410;border:1px solid #4a4e3d;box-shadow:var(--shadow);overflow:hidden;animation:viewIn .25s var(--ease)}
 .palette input{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;padding:18px 20px;font-size:17px;outline:none}
 .palette ul{list-style:none;margin:0;padding:8px;max-height:50vh;overflow:auto}
 .palette li a{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;text-decoration:none}
@@ -98,8 +98,8 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 /* pop-up builder */
 .builder{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:18px;align-items:start}
 .builder .sticky{position:sticky;top:20px;display:grid;gap:14px}
-.phone-frame{border-radius:26px;border:1px solid var(--line);background:radial-gradient(500px 300px at 80% 0,#6632ab33,transparent),#050a08;padding:26px 18px;min-height:360px;display:grid;place-items:center}
-.popup-card{width:100%;max-width:380px;padding:24px;border-radius:20px;background:#0b130f;border:1px solid var(--violet-line);box-shadow:var(--shadow)}
+.phone-frame{border-radius:26px;border:1px solid var(--line);background:#12140e;padding:26px 18px;min-height:360px;display:grid;place-items:center}
+.popup-card{width:100%;max-width:380px;padding:24px;border-radius:20px;background:#171a12;border:1px solid var(--violet-line);box-shadow:var(--shadow)}
 .popup-card img{width:100%;border-radius:12px;margin-bottom:14px}
 .popup-card .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--mint);font-weight:700}
 .popup-card h3{font-size:21px;margin:8px 0}
@@ -112,7 +112,7 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 .switch input{opacity:0;width:0;height:0}
 .switch span{position:absolute;inset:0;border-radius:999px;background:var(--surface-3);border:1px solid var(--line);transition:.2s;cursor:pointer}
 .switch span::before{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:.2s var(--ease)}
-.switch input:checked+span{background:#9bf4b833;border-color:#9bf4b866}
+.switch input:checked+span{background:#22e58b33;border-color:#22e58b66}
 .switch input:checked+span::before{transform:translateX(18px);background:var(--mint)}
 .switch input:focus-visible+span{outline:2px solid var(--mint);outline-offset:2px}
 .check-row{display:flex;gap:10px;align-items:center;font-size:14px}
@@ -120,12 +120,12 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 .pill-select{display:flex;flex-wrap:wrap;gap:8px}
 .pill-select label{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
 .pill-select input{accent-color:var(--mint)}
-.pill-select label:has(input:checked){color:var(--text);border-color:#9bf4b855;background:#9bf4b812}
+.pill-select label:has(input:checked){color:var(--text);border-color:#22e58b55;background:#22e58b12}
 
 /* trader app bits */
 .steps{display:flex;gap:8px;margin-bottom:18px}
 .steps span{flex:1;height:5px;border-radius:999px;background:var(--surface-3)}
-.steps span.done{background:linear-gradient(90deg,var(--mint),var(--violet))}
+.steps span.done{background:var(--mint)}
 .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint);animation:pulse 2s infinite}
 @keyframes pulse{50%{opacity:.35}}
 .admin-denied{min-height:100vh;display:grid;place-items:center;padding:24px}
@@ -137,7 +137,7 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
  .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:60;width:min(300px,86vw);transform:translateX(-102%);transition:transform .3s var(--ease);display:flex}
  .sidebar.open{transform:none}
  .sidebar-scrim{z-index:55}
- .mobile-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;background:#040907e6;backdrop-filter:blur(14px)}
+ .mobile-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;background:#12140ee6;backdrop-filter:blur(14px)}
  .grid-even-3{grid-template-columns:1fr}
  .funnel-step{grid-template-columns:110px 1fr 70px}
  .popup-row{grid-template-columns:1fr auto}
@@ -148,7 +148,7 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 
 /* Trader purchase cards */
 .purchase-card{display:flex;flex-direction:column;transition:border-color .2s,transform .2s var(--ease)}
-.purchase-card:hover{border-color:#2f4c3d;transform:translateY(-2px)}
+.purchase-card:hover{border-color:#4a4e3d;transform:translateY(-2px)}
 .purchase-card .card-head{align-items:flex-start;gap:12px}
 .purchase-card h2{font-size:16px}
 .purchase-card .kv strong{word-break:break-word}
@@ -169,7 +169,7 @@ table.data input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint)}
 .firm-logo:has(img[src$="/instant.svg"]){background:#e8eef6;border-color:#cfd9e6}
 /* Admin sign-in */
 .admin-login{width:min(400px,100%)}
-.admin-login .field>span{font-size:13px;font-weight:600;color:#c4d6ca}
+.admin-login .field>span{font-size:13px;font-weight:600;color:#c9c3b0}
 .admin-login .btn .spinner{width:16px;height:16px}
 .admin-login .link{background:none;border:0;color:var(--muted);font-weight:600;cursor:pointer;font-size:13px}
 .admin-login .link:hover{color:var(--text)}

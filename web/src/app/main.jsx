@@ -1,7 +1,7 @@
 import '../styles/app.css';
 import {render} from 'preact';
 import {useEffect, useMemo, useState} from 'preact/hooks';
-import {collection, doc, query, where, orderBy, limit, onSnapshot, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp} from 'firebase/firestore';
+import {collection, doc, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp} from 'firebase/firestore';
 import {db} from '../shared/firebase.js';
 import {authUser, ensureProfile, signOut, logEvent, watchDoc, isTraderSession} from '../shared/session.js';
 import {Shell, Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, Segmented, toast, fail, confirm, useRoute, useLive} from '../shared/ui.jsx';
@@ -61,31 +61,88 @@ function TraderApp({user}) {
  );
 }
 
-// ---------- onboarding ----------
+// ---------- onboarding: 1) WhatsApp + consent, 2) which firm did you buy from ----------
+const sha256 = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
 function Welcome({profile, catalog, openEditor}) {
+ const [step, setStep] = useState(profile.consent && /^\+\d{7,18}$/.test(profile.phone || '') ? 2 : 1);
  const [pick, setPick] = useState('');
- const firms = [...catalog].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+ const firms = [...catalog].filter(f => !f.hidden).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
  const finish = async () => {
   await updateDoc(doc(db, 'users', profile.id), {onboarded: true}).catch(() => {});
   location.hash = '#accounts';
  };
+ const first = (profile.name || 'TRADER').split(' ')[0].toUpperCase();
+ if (step === 1) return <WhatsAppStep profile={profile} first={first} onDone={() => setStep(2)} />;
  return (
   <div class="view onboard">
-   <div class="eyebrow" style={{color: 'var(--mint)', fontWeight: 700, letterSpacing: '.16em', fontSize: 11}}>WELCOME, {(profile.name || 'TRADER').split(' ')[0].toUpperCase()}</div>
+   <div class="eyebrow" style={{color: 'var(--mint)', fontWeight: 700, letterSpacing: '.16em', fontSize: 11}}>STEP 2 OF 2 · WELCOME, {first}</div>
    <h1 style={{fontSize: 'clamp(28px,4vw,40px)', margin: '10px 0'}}>Which firm did you buy from?</h1>
-   <p class="fine" style={{fontSize: 15, marginBottom: 22}}>Pick the prop firm you bought a funded account from with a FundedFauj code. We’ll fill in the promo code for you.</p>
+   <p class="fine" style={{fontSize: 15, marginBottom: 22}}>Pick the prop firm you bought an account from with a FundedFauj code. We’ll fill in the code for you and check it against the firm’s report.</p>
    <div class="firm-picker">
     {firms.map(f => (
      <button key={f.id} type="button" class="firm-option" aria-pressed={pick === f.id} onClick={() => setPick(f.id)}>
-      <FirmLogo id={f.id} name={f.name} /><span><strong>{f.name}</strong><small>{f.code ? 'Code ' + f.code : f.description?.slice(0, 40)}</small></span>
+      <FirmLogo id={f.id} name={f.name} /><span><strong>{f.name}</strong><small>{f.code ? 'Code ' + f.code : f.discount || 'Partner link'}</small></span>
      </button>
     ))}
     <button type="button" class="firm-option" aria-pressed={pick === 'other'} onClick={() => setPick('other')}><span class="firm-logo">+</span><span><strong>Another firm</strong><small>Not in the list</small></span></button>
    </div>
    <div style={{display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap'}}>
     <button class="btn btn-primary" disabled={!pick} onClick={async () => { await finish(); openEditor({firmId: pick}); }}><Icon name="arrow" />Continue</button>
-    <button class="btn btn-ghost" onClick={async () => { await finish(); location.hash = '#overview'; }}>I’ll do this later</button>
+    <button class="btn btn-ghost" onClick={async () => { await finish(); location.hash = '#overview'; }}>I haven’t bought one yet</button>
    </div>
+  </div>
+ );
+}
+
+function WhatsAppStep({profile, first, onDone}) {
+ const [countries, setCountries] = useState(null);
+ const [cc, setCc] = useState('IN');
+ const [num, setNum] = useState('');
+ const [consent, setConsent] = useState(false);
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ // Same country list as the homepage giveaway form (served as a plain module from /site/).
+ useEffect(() => { import(/* @vite-ignore */ '/site/countries.js').then(m => setCountries(m.COUNTRIES)).catch(() => setCountries([{code: 'IN', dial: '91', name: 'India', flag: '🇮🇳', length: [10, 10]}])); }, []);
+ const country = countries?.find(c => c.code === cc);
+ const save = async e => {
+  e.preventDefault();
+  const digits = num.replace(/\D/g, '').replace(/^0+/, '');
+  const [min, max] = country?.length || [6, 14];
+  if (digits.length < min || digits.length > max) return setError(min === max ? `Enter a ${min}-digit ${country.name} number.` : `Enter ${min} to ${max} digits for ${country.name}.`);
+  if (!consent) return setError('Tick the box to agree to WhatsApp and email messages, or skip this step.');
+  setBusy(true); setError('');
+  const whatsapp = '+' + country.dial + digits;
+  try {
+   await updateDoc(doc(db, 'users', profile.id), {phone: whatsapp, country: country.name, consent: true});
+   const email = (profile.email || '').trim().toLowerCase();
+   // members/{sha256(email)} is create-only: if this email already joined through the giveaway, keep that record.
+   await setDoc(doc(db, 'members', await sha256(email)), {name: (profile.name || '').trim().length >= 2 ? profile.name.trim().slice(0, 100) : 'Trader', email, whatsapp, country: country.code, consent: true, source: 'google', createdAt: serverTimestamp()}).catch(() => {});
+   logEvent(profile.id, 'profile_updated', 'Added WhatsApp number');
+   onDone();
+  } catch (err) { fail(err); }
+  setBusy(false);
+ };
+ return (
+  <div class="view onboard">
+   <div class="eyebrow" style={{color: 'var(--mint)', fontWeight: 700, letterSpacing: '.16em', fontSize: 11}}>STEP 1 OF 2 · WELCOME, {first}</div>
+   <h1 style={{fontSize: 'clamp(28px,4vw,40px)', margin: '10px 0'}}>Where should we reach you?</h1>
+   <p class="fine" style={{fontSize: 15, marginBottom: 22}}>We send giveaway results, firm alerts and payout warnings on WhatsApp. If you win the weekly $50K giveaway, this is how we contact you.</p>
+   <form class="card" style={{padding: 20, maxWidth: 520}} onSubmit={save} noValidate>
+    <Field label="WhatsApp number" hint="Double-check this. Winners are contacted on WhatsApp first." id="ob-wa">
+     <div style={{display: 'grid', gridTemplateColumns: '150px 1fr', gap: 8}}>
+      <select class="input" aria-label="Country code" value={cc} onChange={e => setCc(e.currentTarget.value)} disabled={!countries}>
+       {(countries || []).map(c => <option key={c.code} value={c.code}>{c.flag} +{c.dial} {c.name}</option>)}
+      </select>
+      <input class="input" id="ob-wa" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder={cc === 'IN' ? '98765 43210' : 'Phone number'} value={num} onInput={e => setNum(e.currentTarget.value)} />
+     </div>
+    </Field>
+    <label class="check-row" style={{marginTop: 14, alignItems: 'flex-start'}}><input type="checkbox" checked={consent} onChange={e => setConsent(e.currentTarget.checked)} /><span>I agree to receive giveaway results, firm alerts and offers from FundedFauj on WhatsApp and email. I can opt out anytime. <a href="/privacy" target="_blank">Privacy policy</a></span></label>
+    {error && <p class="form-error" role="alert" style={{marginTop: 10}}>{error}</p>}
+    <div style={{display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap'}}>
+     <button class="btn btn-primary" type="submit" disabled={busy || !countries}><Icon name="check" />Save and continue</button>
+     <button class="btn btn-ghost" type="button" onClick={onDone}>Skip for now</button>
+    </div>
+   </form>
   </div>
  );
 }

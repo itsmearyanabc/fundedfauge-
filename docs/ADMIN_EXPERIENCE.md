@@ -64,19 +64,26 @@ unique buyers, entries and spend, with a chart of verified vs pending.
   Resolved) or write your own; Ctrl+Enter sends. Choose the status to set after sending.
 - The trader sees the reply instantly with an unread badge.
 
-## Email leads
+## Members
 
-Names and emails collected by "Email signup form" pop-ups (with consent), the pop-up that
-collected each, and **Export CSV**.
+One list of everyone the Fauj can reach, merged by email: **Google accounts**, **giveaway
+entrants** and earlier **email leads**. Columns: name and email, WhatsApp (tap to open a chat),
+country, source badges, giveaway entries (and "in this week"), accounts bought, consent, join
+date. Filters: this week's giveaway, has WhatsApp, Google account, bought an account. **Export
+CSV** downloads exactly what the filters show, ready for WhatsApp broadcasts or email tools
+(only message people marked **Opted in**).
 
 ## Pop-ups
 
 - Create as many pop-up campaigns as you like. Each row shows views, clicks and conversion rate,
   with an on/off switch.
 - The builder has a **live phone preview** and a plain-English summary of when it will show.
-  - **Type:** Register with Google, Email signup form, Community invite (link), Announcement.
+  - **Type:** **Giveaway** (the weekly $50K form: name, email, WhatsApp, consent; only one allowed,
+    created with the **Giveaway pop-up** button with the spec's copy filled in), Register with
+    Google, Email signup form, Community invite (link), Announcement.
   - **Content:** small heading, title, message, button text, optional image.
-  - **When:** after N seconds and/or N% scroll, or **exit intent** (desktop: mouse leaves the page).
+  - **When:** after N seconds and/or N% scroll, **exit intent** (desktop: mouse heads for the tab
+    bar; phone: a fast scroll back up), or **time or exit, whichever comes first** (giveaway default: 8 s).
   - **Where and who:** homepage, sign-in page or all pages; desktop, mobile or both; visitors who
     aren't signed in, signed-in traders, or everyone.
   - **How often:** once per visitor, every N days, once per visit, or every page view.
@@ -85,18 +92,30 @@ collected each, and **Export CSV**.
 
 ## Promo codes
 
-One row per platform: **code**, **offer text**, **auto-apply link** and **expiry date**, plus how
-many accounts were logged for that firm and with that code. **Save codes** makes them live on the
-homepage, in trader dashboards and in the purchase form immediately.
+One row per platform: **code** (kept exactly as typed, since some codes are case-sensitive),
+**discount** (short, e.g. "Up to 57% off"), **offer text**, **auto-apply link** and **expiry
+date**, plus how many accounts were logged with that firm and code. **Save codes** makes them live
+on the homepage, in trader dashboards and in the purchase form immediately.
 
-## Best picks
+## Firms & listings
 
-The firms on the homepage, in order. Add a firm, edit details (name, description, website, code,
-offer, featured), move up/down, or remove.
+The firms on the homepage, in rank order. Add a firm or edit: name, description, affiliate link,
+code, discount, offer, **account types** (drive the homepage filters and quiz), **payment methods**
+(tick only what the firm really accepts from India), **Top pick**, **RBI Alert List** warning, and
+**Hidden** (keeps a firm off the site, e.g. while its link is pending). Move up/down or remove.
+
+## Site settings
+
+- **Community:** WhatsApp channel, Discord, Instagram and YouTube links (they appear in the footer,
+  the giveaway success screen and the About page), follower count, contact email.
+- **About page:** founder photo link and story. Hidden until filled in.
+- **Weekly giveaway:** first draw date (the homepage counts down to it) and **Recent winners**
+  (first name, city, firm, date). Adding a winner shows it on the homepage straight away.
 
 ## Team
 
-Owners add teammates by Google email with a role (Owner, Editor, Support) and remove them.
+Owners create admin IDs with a password and a role (Owner, Editor, Support) and remove them.
+Use IDs that aren't easy to guess.
 Owners can't remove themselves, so the panel can never be locked out by accident.
 
 ## Daily routine (suggested)

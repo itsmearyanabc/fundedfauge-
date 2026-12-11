@@ -5,7 +5,7 @@ import {Topbar, Stat, Chip, Empty, Skeleton, Icon, Avatar, FirmLogo, Drawer, Fie
 import {date, dateTime, ago, money, size, label, pct, ms, isoDay, compact, toCsv, download, ticketStatuses, priorities, ticketCategories} from '../shared/format.js';
 import {LineChart, BarChart, DonutChart, palette} from './charts.jsx';
 import {DataTable} from './table.jsx';
-import {users, purchases, tickets, catalog, leads, userById, me, adminEvent} from './store.js';
+import {users, purchases, tickets, catalog, leads, people, userById, me, adminEvent} from './store.js';
 
 const DAY = 86400000;
 const loading = () => <div class="view"><Skeleton rows={4} /></div>;
@@ -80,7 +80,7 @@ export function Dashboard() {
    <div class="stats">
     <Stat icon="chart" label="Trader spend (range)" value={<span style={{fontSize: 22}}>{spendText(rangePurchases.filter(notRejected))}</span>} hint="Self-reported prices" />
     <Stat icon="support" tone="violet" label="Open tickets" value={openTickets.length} hint={`${t.filter(x => x.adminUnread).length} need a reply`} onClick={() => (location.hash = '#tickets')} />
-    <Stat icon="mail" tone="amber" label="Email leads" value={compact((leads.value || []).length)} hint={`+${(leads.value || []).filter(x => inRange(x, 'createdAt')).length} in range`} onClick={() => (location.hash = '#leads')} />
+    <Stat icon="users" tone="amber" label="Members" value={compact((people.value || []).length)} hint={`+${(people.value || []).filter(x => x.joinedAt && x.joinedAt >= from).length} in range · ${(people.value || []).filter(x => x.whatsapp).length} with WhatsApp`} onClick={() => (location.hash = '#members')} />
     <Stat icon="trend" tone="blue" label="Avg. accounts / buyer" value={buyers.size ? (sumQty(p.filter(notRejected)) / buyers.size).toFixed(1) : '0'} hint="All time" />
    </div>
    <div class="grid grid-3" style={{marginBottom: 18}}>

@@ -167,3 +167,59 @@ test('team: only owners manage admins, and cannot remove themselves', async () =
  await assertFails(getDocs(collection(trader(), 'admins')));
  await assertSucceeds(getDoc(doc(adminAs('h2', 'nobody@admin.fundedfauj.invalid'), 'admins', 'nobody@admin.fundedfauj.invalid')));
 });
+
+// ---------- weekly giveaway ----------
+import {createHash} from 'node:crypto';
+const sha = v => createHash('sha256').update(v).digest('hex');
+const WEEK = 604800000, OFFSET = 325800000;
+const weekStart = (now = Date.now()) => Math.floor((now - OFFSET) / WEEK) * WEEK + OFFSET;
+function enter(db, {email = 'asha@example.com', whatsapp = '+919876543210', start = weekStart(), entryId, phoneId, extra = {}} = {}) {
+ const at = Timestamp.fromMillis(start);
+ const batch = writeBatch(db);
+ batch.set(doc(db, 'giveawayEntries', entryId || `${start}_${sha(email)}`), {name: 'Asha', email, whatsapp, country: 'IN', consent: true, weekStart: at, source: 'popup', popupId: '', createdAt: serverTimestamp(), ...extra});
+ batch.set(doc(db, 'giveawayPhones', phoneId || `${start}_${sha(whatsapp)}`), {weekStart: at, createdAt: serverTimestamp()});
+ return batch.commit();
+}
+
+test('giveaway: one entry per email and per WhatsApp number each week', async () => {
+ const db = anon();
+ await assertSucceeds(enter(db));
+ await assertFails(enter(db));                                              // same email + number again
+ await assertFails(enter(db, {email: 'other@example.com'}));                 // same number, new email
+ await assertFails(enter(db, {whatsapp: '+919876500000'}));                  // same email, new number
+ await assertSucceeds(enter(db, {email: 'ravi@example.com', whatsapp: '+919811111111'}));
+});
+
+test('giveaway: entries must match their hashes, this week and valid fields', async () => {
+ const db = anon();
+ await assertFails(enter(db, {entryId: `${weekStart()}_${sha('someone@example.com')}`}));  // ID not from this email
+ await assertFails(enter(db, {start: weekStart() + WEEK}));                                 // next week
+ await assertFails(enter(db, {start: weekStart() - WEEK}));                                 // last week
+ await assertFails(enter(db, {start: weekStart() + 3600000}));                              // not a Monday 00:00 IST
+ await assertFails(enter(db, {email: 'Asha@Example.com'}));                                 // must be lower-case
+ await assertFails(enter(db, {whatsapp: '98765 43210'}));                                   // not E.164
+ await assertFails(enter(db, {extra: {consent: false}}));
+ await assertFails(enter(db, {extra: {status: 'winner'}}));
+ // the entry alone (without claiming the phone in the same write) is refused
+ const start = weekStart();
+ await assertFails(setDoc(doc(db, 'giveawayEntries', `${start}_${sha('solo@example.com')}`), {name: 'Solo', email: 'solo@example.com', whatsapp: '+919800000001', country: 'IN', consent: true, weekStart: Timestamp.fromMillis(start), source: 'popup', popupId: '', createdAt: serverTimestamp()}));
+});
+
+test('giveaway and members: private to admins', async () => {
+ await assertSucceeds(enter(anon()));
+ const email = 'asha@example.com';
+ const member = {name: 'Asha', email, whatsapp: '+919876543210', country: 'IN', consent: true, source: 'popup', createdAt: serverTimestamp()};
+ await assertSucceeds(setDoc(doc(anon(), 'members', sha(email)), member));
+ await assertFails(setDoc(doc(anon(), 'members', sha(email)), member));             // created once only
+ await assertFails(setDoc(doc(anon(), 'members', sha('x@example.com')), member));   // ID must be the email hash
+ await assertFails(getDoc(doc(anon(), 'members', sha(email))));
+ await assertFails(getDocs(collection(trader(), 'giveawayEntries')));
+ await assertFails(getDocs(collection(trader(), 'members')));
+ await assertSucceeds(getDocs(collection(admin(), 'giveawayEntries')));
+ await assertSucceeds(getDocs(collection(admin(), 'members')));
+});
+
+test('traders can record WhatsApp consent on their profile', async () => {
+ await assertSucceeds(updateDoc(doc(trader(), 'users', 'alice'), {phone: '+919876543210', consent: true, onboarded: true}));
+ await assertFails(updateDoc(doc(trader(), 'users', 'alice'), {consent: 'yes'}));
+});

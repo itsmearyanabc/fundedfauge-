@@ -24,6 +24,7 @@
  const fields = map => Object.fromEntries(Object.entries(map || {}).map(([name, value]) => [name, decode(value)]));
  const encode = value => {
   if (value === null || value === undefined) return {nullValue: null};
+  if (value instanceof Date) return {timestampValue: value.toISOString()};
   if (typeof value === 'boolean') return {booleanValue: value};
   if (typeof value === 'number') return Number.isInteger(value) ? {integerValue: String(value)} : {doubleValue: value};
   if (Array.isArray(value)) return {arrayValue: {values: value.map(encode)}};
@@ -51,7 +52,44 @@
  }
  const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 20);
 
+ // Giveaway week: Monday 00:00 to Sunday 23:59 IST. 325800000 ms = Mon 5 Jan 1970 00:00 IST.
+ const WEEK = 604800000, WEEK_OFFSET = 325800000;
+ const weekStart = (now = Date.now()) => Math.floor((now - WEEK_OFFSET) / WEEK) * WEEK + WEEK_OFFSET;
+ const sha256 = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), b => b.toString(16).padStart(2, '0')).join('');
+ const created = [{fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME'}];
+ async function commitRaw(writes) {
+  const response = await fetch(withKey(origin + `projects/${project}/databases/(default)/documents:commit`), {
+   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({writes})
+  });
+  if (response.ok) return {ok: true};
+  let status = '';
+  try { status = (await response.json()).error?.status || ''; } catch {}
+  return {ok: false, status, code: response.status};
+ }
+
  window.FF = {
+  weekStart,
+  doc: path => get(path),
+  // One entry per email and one per WhatsApp number per week. Doc IDs are hashes, so a repeat entry
+  // collides with the existing document and the whole write is refused (rules + exists:false precondition).
+  enterGiveaway: async ({name, email, whatsapp, country, popupId, source}) => {
+   const start = weekStart();
+   const mail = email.trim().toLowerCase();
+   const [mailHash, phoneHash] = await Promise.all([sha256(mail), sha256(whatsapp)]);
+   const at = new Date(start);
+   const entry = {name, email: mail, whatsapp, country, consent: true, weekStart: at, source: source || 'popup', popupId: popupId || ''};
+   const result = await commitRaw([
+    {update: {name: `${root}/giveawayEntries/${start}_${mailHash}`, fields: encode(entry).mapValue.fields}, currentDocument: {exists: false}, updateTransforms: created},
+    {update: {name: `${root}/giveawayPhones/${start}_${phoneHash}`, fields: encode({weekStart: at}).mapValue.fields}, currentDocument: {exists: false}, updateTransforms: created}
+   ]);
+   if (!result.ok) {
+    if (['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'PERMISSION_DENIED'].includes(result.status)) return {duplicate: true};
+    throw new Error('Could not save your entry. Check your connection and try again.');
+   }
+   // Member record (first time only); a returning member already has one, so a failure here is expected.
+   await commitRaw([{update: {name: `${root}/members/${mailHash}`, fields: encode({name, email: mail, whatsapp, country, consent: true, source: source || 'popup'}).mapValue.fields}, currentDocument: {exists: false}, updateTransforms: created}]).catch(() => {});
+   return {ok: true};
+  },
   ready: Boolean(project),
   catalog: () => get('config/catalog').then(doc => (doc && Array.isArray(doc.firms) ? doc.firms : null)),
   popups: () => list('popups'),

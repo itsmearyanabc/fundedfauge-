@@ -1,0 +1,23 @@
+{
+  "_source": "Client 'FundedFauj website review' sheet, Listings tab (Dec 11, 2026). Only facts from that sheet. Empty fields = not provided yet (see docs/CLIENT_INPUTS.md). hidden=true means it needs a working affiliate link or approval before it goes live.",
+  "firms": [
+    {"id": "squad", "name": "FundedSquad", "order": 1, "featured": true, "url": "https://fundedsquad.com/", "code": "VAIBHAV", "discount": "Up to 57% off", "offer": "Code VAIBHAV tested Dec 11: $5K 1-Step $89 → $38.", "types": ["instant"], "description": "Instant funded accounts. Use code VAIBHAV at checkout."},
+    {"id": "funding-traders", "name": "Funding Traders", "order": 2, "url": "https://fundingtraders.com/?ref=nbu14397307&promo=FAUJ", "code": "FAUJ", "discount": "50% off + free 2nd account", "offer": "Code FAUJ tested Dec 11: 50% off plus a free second account.", "description": "Evaluation accounts. Code FAUJ applies through our link."},
+    {"id": "pipstone", "name": "Pipstone", "order": 3, "url": "https://pipstonecapital.com/?affId=WylazchJEl", "code": "VAIBHAV", "discount": "50% off", "offer": "Code VAIBHAV tested Dec 11: $159 → $79.50.", "types": ["1-step", "2-step"], "description": "Evaluation accounts. Use VAIBHAV (FUNDEDFAUJ gives only 5%)."},
+    {"id": "top-one-futures", "name": "Top One Futures", "order": 4, "url": "https://www.toponefutures.com/", "code": "FAUJ", "discount": "50% off", "offer": "Code FAUJ: 50% off.", "types": ["futures"], "description": "Futures evaluations. Use code FAUJ at checkout."},
+    {"id": "ftmo", "name": "FTMO", "order": 5, "url": "https://join.ftmo.com/QLSgtUwWXVwsCVppUgUD", "code": "", "discount": "", "offer": "", "rbiAlert": true, "description": "Buy through our link. No code yet."},
+    {"id": "ftm", "name": "Funded Trader Markets", "order": 6, "url": "https://fundedtradermarkets.com/ref/fundedfauj", "code": "", "discount": "", "offer": "", "description": "Buy through our link. A FAUJ code is requested."},
+    {"id": "instant", "name": "Instant Funding", "order": 7, "url": "https://instantfunding.com/?partner=9086", "code": "", "discount": "", "offer": "", "types": ["instant"], "description": "Instant funded accounts. Buy through our link; a FAUJ code is requested."},
+    {"id": "equity-edge", "name": "Equity Edge", "order": 8, "hidden": true, "url": "", "code": "FAUJ", "discount": "10% off", "offer": "Code FAUJ: 10% off.", "description": "Needs the firm's website link before it can go live."},
+    {"id": "ftuk", "name": "FTUK", "order": 9, "url": "https://checkout.ftuk.com/?ref=1579", "code": "", "discount": "", "offer": "", "description": "Buy through our link. A FAUJ code is requested."},
+    {"id": "maven", "name": "Maven", "order": 10, "url": "https://maventrading.com?ref=y2vkmwm", "code": "", "discount": "", "offer": "", "description": "Buy through our link. A FAUJ code is requested."},
+    {"id": "bulenox", "name": "Bulenox", "order": 11, "url": "https://bulenox.com/member/aff/go/fundedfauj", "code": "", "discount": "", "offer": "", "types": ["futures"], "description": "Futures accounts. Buy through our link."},
+    {"id": "for-traders", "name": "For Traders", "order": 12, "url": "https://fortraders.com/", "code": "NA9MIT92UU", "discount": "", "offer": "", "description": "Use code NA9MIT92UU at checkout (FAUJ requested)."},
+    {"id": "cti", "name": "City Traders Imperium", "order": 13, "url": "https://citytradersimperium.com/?referral_code=ff0a2a", "code": "ff0a2a", "discount": "", "offer": "", "description": "Buy through our link (referral code ff0a2a)."},
+    {"id": "shark-funded", "name": "Shark Funded", "order": 14, "url": "https://sharkfunded.com/", "code": "9c34613a", "discount": "", "offer": "", "description": "Use code 9c34613a at checkout (FAUJ requested)."},
+    {"id": "the5ers", "name": "The5ers", "order": 15, "hidden": true, "url": "", "code": "", "discount": "5% off", "offer": "", "description": "Affiliate ID 11382194. Needs the full affiliate link before it can go live."},
+    {"id": "daytraders", "name": "DayTraders", "order": 16, "hidden": true, "url": "", "code": "", "discount": "", "offer": "", "types": ["futures"], "description": "Needs the affiliate link from the DayTraders dashboard."},
+    {"id": "fundednext", "name": "FundedNext", "order": 17, "hidden": true, "url": "", "code": "", "discount": "", "offer": "", "rbiAlert": true, "description": "Approved. Needs the link and a FAUJ code from the FundedNext dashboard."},
+    {"id": "fxify", "name": "FXIFY", "order": 18, "hidden": true, "url": "https://fxify.com/", "code": "", "discount": "", "offer": "", "description": "Affiliate not approved yet."}
+  ]
+}

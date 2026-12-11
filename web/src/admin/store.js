@@ -1,5 +1,5 @@
 import {signal, computed} from '@preact/signals';
-import {collection, doc, onSnapshot, query, orderBy, addDoc, serverTimestamp} from 'firebase/firestore';
+import {collection, doc, onSnapshot, query, orderBy, limit, addDoc, serverTimestamp} from 'firebase/firestore';
 import {db} from '../shared/firebase.js';
 import {fail} from '../shared/ui.jsx';
 
@@ -13,6 +13,10 @@ export const popups = signal(undefined);
 export const popupStats = signal({});
 export const leads = signal(undefined);
 export const admins = signal(undefined);
+export const members = signal(undefined);        // giveaway / pop-up sign-ups (members collection)
+export const entries = signal(undefined);        // giveaway entries, newest first
+export const siteConfig = signal(undefined);     // config/site: community links, contact, about
+export const giveawayConfig = signal(undefined); // config/giveaway: first draw date, recent winners
 export const me = signal(null); // {email, role, name}
 
 const rows = snap => snap.docs.map(d => ({id: d.id, ...d.data()}));
@@ -26,7 +30,11 @@ export function startStore() {
   onSnapshot(collection(db, 'popups'), s => { popups.value = rows(s).sort((a, b) => (a.priority ?? 10) - (b.priority ?? 10)); }, fail),
   onSnapshot(collection(db, 'popupStats'), s => { popupStats.value = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); }, () => {}),
   onSnapshot(query(collection(db, 'leads'), orderBy('createdAt', 'desc')), s => { leads.value = rows(s); }, fail),
-  onSnapshot(collection(db, 'admins'), s => { admins.value = rows(s); }, fail)
+  onSnapshot(collection(db, 'admins'), s => { admins.value = rows(s); }, fail),
+  onSnapshot(query(collection(db, 'members'), orderBy('createdAt', 'desc')), s => { members.value = rows(s); }, fail),
+  onSnapshot(query(collection(db, 'giveawayEntries'), orderBy('createdAt', 'desc'), limit(5000)), s => { entries.value = rows(s); }, fail),
+  onSnapshot(doc(db, 'config', 'site'), s => { siteConfig.value = s.exists() ? s.data() : {}; }, fail),
+  onSnapshot(doc(db, 'config', 'giveaway'), s => { giveawayConfig.value = s.exists() ? s.data() : {}; }, fail)
  );
 }
 
@@ -36,3 +44,26 @@ export const pendingPurchases = computed(() => (purchases.value || []).filter(p 
 
 export const adminEvent = (uid, type, label, ref = null) =>
  addDoc(collection(db, 'events'), {uid, type, actor: 'admin', label, ref, at: serverTimestamp()}).catch(() => {});
+
+// One list of everyone we can reach: Google sign-ins, giveaway entrants and old email leads, merged by email.
+export const people = computed(() => {
+ if (!users.value || !members.value || !leads.value || !entries.value) return undefined;
+ const map = new Map();
+ const add = (email, data) => {
+  const key = (email || '').trim().toLowerCase();
+  if (!key) return;
+  const cur = map.get(key) || {email: key, sources: [], entries: 0, accounts: 0};
+  const joined = [cur.joinedAt, data.joinedAt].filter(Boolean);
+  map.set(key, {...cur, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== '' && v != null)),
+   joinedAt: joined.length ? Math.min(...joined) : 0, sources: [...new Set([...cur.sources, ...(data.source ? [data.source] : [])])]});
+ };
+ const time = v => (v?.toMillis ? v.toMillis() : v ? Date.parse(v) : 0);
+ for (const l of leads.value) add(l.email, {name: l.name, joinedAt: time(l.createdAt), source: 'email lead', consent: l.consent});
+ for (const m of members.value) add(m.email, {name: m.name, whatsapp: m.whatsapp, country: m.country, joinedAt: time(m.createdAt), source: 'giveaway', consent: m.consent});
+ for (const u of users.value) add(u.email, {name: u.name, uid: u.id, whatsapp: u.phone || undefined, countryName: u.country, joinedAt: time(u.createdAt), source: 'google', status: u.status, consent: u.consent});
+ for (const e of entries.value) { const p = map.get(e.email); if (p) { p.entries += 1; p.lastEntry = Math.max(p.lastEntry || 0, time(e.createdAt)); if (!p.whatsapp) p.whatsapp = e.whatsapp; } }
+ const byUid = {};
+ for (const x of purchases.value || []) if (x.status !== 'rejected') byUid[x.uid] = (byUid[x.uid] || 0) + (x.quantity || 1);
+ for (const p of map.values()) if (p.uid) p.accounts = byUid[p.uid] || 0;
+ return [...map.values()].sort((a, b) => b.joinedAt - a.joinedAt);
+});

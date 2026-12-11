@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="64" viewBox="0 0 300 64" fill="none">
- <title>FundedFauj</title>
- <defs><linearGradient id="brand" x1="3" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse"><stop stop-color="#e3ceff"/><stop offset="1" stop-color="#a173f4"/></linearGradient></defs>
- <rect x="2" y="7" width="49" height="49" rx="15" fill="#a479ed" fill-opacity=".10" stroke="#b992ff" stroke-opacity=".35"/>
- <path d="M17 43V24a4 4 0 0 1 4-4h17M18 31h16" stroke="url(#brand)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
- <path d="m28 43 10-10m-7 0h7v7" stroke="#8df5b8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
- <text x="65" y="42" fill="#f0f6f2" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" letter-spacing="-1">Funded<tspan fill="#c5a1ff">Fauj</tspan></text>
-</svg>
+<svg viewBox="0 0 330 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FundedFauj"><path d="M50 4 L88 16 V48 C88 71 72 87 50 96 C28 87 12 71 12 48 V16 Z" fill="#12140E" stroke="#E0B84C" stroke-width="4" stroke-linejoin="round"/><polygon points="50.0,18.0 53.1,26.7 62.4,27.0 55.0,32.6 57.6,41.5 50.0,36.3 42.4,41.5 45.0,32.6 37.6,27.0 46.9,26.7" fill="#E0B84C"/><polyline points="30,64 50,49 70,64" fill="none" stroke="#22E58B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><polyline points="30,80 50,65 70,80" fill="none" stroke="#22E58B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><text x="108" y="66" font-family="'Barlow Condensed','Arial Narrow','Roboto Condensed',sans-serif" font-weight="700" font-size="46" letter-spacing="1"><tspan fill="#F1EAD6">FUNDED</tspan><tspan fill="#22E58B" dx="12">FAUJ</tspan></text></svg>

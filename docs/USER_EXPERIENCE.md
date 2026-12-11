@@ -5,15 +5,25 @@ step by step. For the team's side see `ADMIN_EXPERIENCE.md`; for the system see 
 
 ## 1. Finding FundedFauj
 
-On the homepage the visitor compares prop firms, reads the rules and copies a FundedFauj promo
-code. Three things invite them to register:
+The homepage leads with **"Don't just get funded. Get paid."** The visitor:
 
-- **Sign in** in the header (changes to **Dashboard** once they are signed in).
-- The **"Register your funded accounts"** section at the bottom of the page, with a
-  **Continue with Google** button and the benefits: track every purchase, priority support,
-  first access to exclusive codes.
-- The **pop-up**, if the team has switched it on. When it appears and how often is set by the
-  team (see the admin guide). Traders who are already signed in don't see the register pop-up.
+- Compares partner firms in **Fauj picks**, filters by **Instant / 1-step / 2-step / Futures**,
+  searches by name, and copies a code with one tap (each row has a **Copy** button on the code).
+  **Explore** opens the firm's details, code, link and any **RBI Alert List** warning.
+- Takes the 3-question **Find my account** quiz (market incl. Futures, instant vs challenge,
+  budget) and gets 3 matching firms with their codes.
+- Checks **Payout data**: independent on-chain payout figures, labelled as not a recommendation.
+
+**Weekly $50K giveaway pop-up** (when the team has switched it on): opens after 8 seconds or when
+the visitor is about to leave, whichever comes first. They enter **full name, email, WhatsApp
+number** (country picker, India first, length checked per country) and tick **consent**.
+Result screens: **"You're in! ✅"** or **"You're already in this week's giveaway ✅"** (one entry
+per email and per WhatsApp number each week), then buttons to join the **WhatsApp channel** and
+**Discord**. Closing the pop-up hides it for 3 days; a thin bar at the top keeps the giveaway one
+click away. Signed-in members skip the email field.
+
+Other ways in: **Sign in** in the header (becomes **Dashboard** once signed in) and the register
+section at the bottom of the page.
 
 ## 2. Signing up / signing in
 
@@ -30,10 +40,11 @@ code. Three things invite them to register:
 
 ## 3. First visit: onboarding
 
-The dashboard opens with **"Which firm did you buy from?"** and cards for every firm in the
-best-picks list. Picking a firm and pressing **Continue** opens the **Add account** form with
-that firm and its FundedFauj promo code already filled in. **I'll do this later** goes straight to
-the overview.
+1. **"Where should we reach you?"** WhatsApp number (country picker) and the consent box. This is
+   how giveaway winners are contacted. **Skip for now** is allowed.
+2. **"Which firm did you buy from?"** Cards for every listed partner with its code. Picking one
+   opens **Add account** with that firm and code filled in. **I haven't bought one yet** goes to
+   the overview.
 
 ## 4. Logging a purchased account
 

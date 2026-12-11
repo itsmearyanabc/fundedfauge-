@@ -146,7 +146,7 @@ export function Shell({brandTag, nav, active, user, onSignOut, extraTop, extraFo
  return (
   <div class="app">
    <aside class={'sidebar' + (menu ? ' open' : '')}>
-    <a class="brand" href="/"><img src="/img/brand.svg" alt="FundedFauj" /><span class="brand-tag">{brandTag}</span></a>
+    <a class="brand" href="/" aria-label="FundedFauj home"><span class="ff-lockup"><img src="/img/fauj-icon.svg" alt="" width="30" height="30" /><span>FUNDED<b>FAUJ</b></span></span><span class="brand-tag">{brandTag}</span></a>
     {extraTop}
     <nav class="sidebar-nav">{nav.map(link)}</nav>
     <div class="sidebar-foot">
@@ -159,7 +159,7 @@ export function Shell({brandTag, nav, active, user, onSignOut, extraTop, extraFo
    <div>
     <div class="mobile-top">
      <button class="icon-btn" type="button" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
-     <a href="/"><img src="/img/brand.svg" alt="FundedFauj" height="26" /></a>
+     <a href="/" aria-label="FundedFauj home"><span class="ff-lockup sm"><img src="/img/fauj-icon.svg" alt="" width="26" height="26" /><span>FUNDED<b>FAUJ</b></span></span></a>
      {user ? <Avatar url={user.photoURL} name={user.displayName} size={34} /> : <span />}
     </div>
     <main class="main" id="main">{children}</main>

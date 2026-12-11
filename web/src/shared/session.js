@@ -32,6 +32,8 @@ export const logEvent = (uid, type, label, ref = null, actor = 'trader') =>
 
 // Creates the trader profile on first sign-in; afterwards only refreshes "last seen".
 export async function ensureProfile(user) {
+ // Lets the homepage giveaway form skip the email field for signed-in members.
+ try { localStorage.setItem('ff-member-email', (user.email || '').toLowerCase()); } catch {}
  const ref = doc(db, 'users', user.uid);
  const snap = await getDoc(ref);
  if (!snap.exists()) {

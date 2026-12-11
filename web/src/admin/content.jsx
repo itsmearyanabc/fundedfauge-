@@ -4,15 +4,18 @@ import {initializeApp, deleteApp} from 'firebase/app';
 import {getAuth, connectAuthEmulator, createUserWithEmailAndPassword, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, signOut as signOutOf} from 'firebase/auth';
 import {db, auth, firebaseApp} from '../shared/firebase.js';
 import {adminEmail, adminIdOf, adminIdPattern} from '../shared/session.js';
-import {Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, SearchField, toast, fail, confirm, useDebounced} from '../shared/ui.jsx';
+import {Topbar, Stat, Chip, Empty, Skeleton, Icon, FirmLogo, Drawer, Field, SearchField, Segmented, toast, fail, confirm, useDebounced} from '../shared/ui.jsx';
 import {date, dateTime, ago, label, pct, isoDay, toCsv, download} from '../shared/format.js';
 import {DataTable} from './table.jsx';
-import {catalog, popups, popupStats, leads, admins, purchases, me} from './store.js';
+import {catalog, popups, popupStats, admins, purchases, me, members, entries, people, siteConfig, giveawayConfig} from './store.js';
 
 const loading = () => <div class="view"><Skeleton rows={4} /></div>;
 const saveCatalog = firms => setDoc(doc(db, 'config', 'catalog'), {firms, updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''});
 
 // =============== POP-UPS ===============
+const giveawayPopup = () => ({title: 'Win a FREE $50K Funded Account 🎁', message: 'Enter free in 10 seconds. One winner every week. Winner announced every Sunday.', eyebrow: '',
+ type: 'giveaway', buttonText: "Enter this week's giveaway →", trustLine: 'Built by traders, for traders. 70,000+ traders already follow Vaibhav.', url: '', imageUrl: '',
+ trigger: 'either', delay: 8, scroll: 0, pages: ['all'], devices: 'all', audience: 'all', frequency: 'days', days: 3, startAt: '', endAt: '', priority: 1, active: false, version: 1});
 const blankPopup = () => ({title: 'Bought with a Fauj code?', message: 'Register your funded accounts and get priority support if anything goes wrong.', eyebrow: 'JOIN THE FAUJ',
  type: 'register', buttonText: '', url: '', imageUrl: '', trigger: 'time', delay: 6, scroll: 25, pages: ['home'], devices: 'all', audience: 'visitors',
  frequency: 'once', days: 7, startAt: '', endAt: '', priority: 10, active: false, version: 1});
@@ -28,19 +31,20 @@ export function Popups() {
  return (
   <div class="view">
    <Topbar eyebrow="POP-UPS" title="Pop-up campaigns" subtitle="Create pop-ups, choose when and to whom they show, and track how they perform.">
+    {!list.some(p => p.type === 'giveaway') && <button class="btn btn-ghost" onClick={() => setEditing(giveawayPopup())}><Icon name="spark" />Giveaway pop-up</button>}
     <button class="btn btn-primary" onClick={() => setEditing({...blankPopup()})}><Icon name="plus" />New pop-up</button>
    </Topbar>
    <div class="stats">
     <Stat icon="megaphone" label="Live pop-ups" value={list.filter(p => p.active).length} hint={`${list.length} total`} />
     <Stat icon="eye" tone="violet" label="Views" value={totals.views} hint="All pop-ups" />
     <Stat icon="arrow" tone="amber" label="Clicks" value={totals.clicks} hint={`${pct(totals.clicks, totals.views)}% click rate`} />
-    <Stat icon="check" tone="blue" label="Conversions" value={totals.conversions} hint={`${(leads.value || []).length} email leads`} />
+    <Stat icon="check" tone="blue" label="Conversions" value={totals.conversions} hint={`${pct(totals.conversions, totals.views)}% of views · ${(members.value || []).length} giveaway members`} />
    </div>
    {list.length ? <div class="popup-list">{list.map(p => { const s = stats[p.id] || {}; return (
     <div key={p.id} class="popup-row">
      <label class="switch" title={p.active ? 'Live' : 'Paused'}><input type="checkbox" checked={p.active} onChange={() => toggle(p)} aria-label={'Toggle ' + p.title} /><span /></label>
-     <div style={{minWidth: 0}}><strong>{p.title}</strong><div class="fine">{label(p.type)} · {p.trigger === 'exit' ? 'exit intent' : `after ${p.delay}s${p.scroll ? ` + ${p.scroll}% scroll` : ''}`} · {({all: 'all devices', desktop: 'desktop', mobile: 'mobile'})[p.devices]} · {({visitors: 'visitors only', members: 'signed-in traders', all: 'everyone'})[p.audience]}{p.endAt ? ' · ends ' + date(p.endAt) : ''}</div></div>
-     <div class="metrics"><span><strong>{s.views || 0}</strong>views</span><span><strong>{s.clicks || 0}</strong>clicks</span><span><strong>{pct(s.conversions || 0, s.views || 0)}%</strong>conv.</span></div>
+     <div style={{minWidth: 0}}><strong>{p.title}</strong><div class="fine">{label(p.type)} · {p.trigger === 'exit' ? 'exit intent' : p.trigger === 'either' ? `${p.delay}s or exit intent` : `after ${p.delay}s${p.scroll ? ` + ${p.scroll}% scroll` : ''}`} · {({all: 'all devices', desktop: 'desktop', mobile: 'mobile'})[p.devices]} · {({visitors: 'visitors only', members: 'signed-in traders', all: 'everyone'})[p.audience]}{p.endAt ? ' · ends ' + date(p.endAt) : ''}</div></div>
+     <div class="metrics"><span><strong>{s.views || 0}</strong>views</span><span><strong>{s.clicks || 0}</strong>{p.type === 'giveaway' || p.type === 'signup' ? 'submits' : 'clicks'}</span>{(p.type === 'giveaway' || p.type === 'signup') && <span><strong>{s.conversions || 0}</strong>{p.type === 'giveaway' ? 'entries' : 'sign-ups'}</span>}<span><strong>{pct(s.conversions || 0, s.views || 0)}%</strong>conv.</span></div>
      <div style={{display: 'flex', gap: 6}}><button class="icon-btn" onClick={() => setEditing({...blankPopup(), ...p})} aria-label="Edit"><Icon name="edit" /></button><button class="icon-btn" onClick={() => remove(p)} aria-label="Delete"><Icon name="trash" /></button></div>
     </div>
    ); })}</div> : <Empty icon="megaphone" title="No pop-ups yet" text="Create a pop-up to invite visitors to register, join your community or collect emails."><button class="btn btn-primary" onClick={() => setEditing(blankPopup())}><Icon name="plus" />New pop-up</button></Empty>}
@@ -56,11 +60,12 @@ function PopupBuilder({initial, onClose}) {
  const togglePage = page => set('pages', p.pages.includes(page) ? p.pages.filter(x => x !== page) : [...p.pages.filter(x => x !== 'all'), page]);
  const save = async () => {
   if (!p.title.trim() || !p.message.trim()) return toast('Add a title and message.', 'error');
+  if (p.type === 'giveaway' && (popups.value || []).some(x => x.type === 'giveaway' && x.id !== p.id)) return toast('There is already a giveaway pop-up. Edit that one instead.', 'error');
   if ((p.type === 'community' || (p.type === 'announcement' && p.url)) && !/^https:\/\//.test(p.url)) return toast('Link must start with https://', 'error');
   if (p.imageUrl && !/^https:\/\//.test(p.imageUrl)) return toast('Image URL must start with https://', 'error');
   setBusy(true);
   const {id, ...data} = p;
-  const clean = {...data, title: p.title.trim().slice(0, 120), message: p.message.trim().slice(0, 500), delay: Math.max(0, Math.min(120, Number(p.delay) || 0)),
+  const clean = {...data, title: p.title.trim().slice(0, 120), message: p.message.trim().slice(0, 500), trustLine: (p.trustLine || '').trim().slice(0, 160), delay: Math.max(0, Math.min(120, Number(p.delay) || 0)),
    scroll: Math.max(0, Math.min(100, Number(p.scroll) || 0)), days: Math.max(1, Math.min(90, Number(p.days) || 7)), priority: Number(p.priority) || 10,
    pages: p.pages.length ? p.pages : ['home'], version: (initial.version || 0) + (id ? 1 : 0), updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''};
   try {
@@ -71,23 +76,24 @@ function PopupBuilder({initial, onClose}) {
   } catch (e) { fail(e); }
   setBusy(false);
  };
- const cta = p.buttonText || {register: 'Continue with Google', signup: 'Sign me up', community: 'Join our community', announcement: 'Learn more'}[p.type];
- const summary = `Shows ${({once: 'once per visitor', days: `at most every ${p.days} days`, session: 'once per visit', always: 'on every page view'})[p.frequency]}, ${p.trigger === 'exit' ? 'when the visitor is about to leave (desktop)' : `after ${p.delay || 0}s${Number(p.scroll) ? ` and ${p.scroll}% scroll` : ''}`}, on ${({all: 'all devices', desktop: 'desktop', mobile: 'mobile'})[p.devices]}, to ${({visitors: 'visitors who aren’t signed in', members: 'signed-in traders', all: 'everyone'})[p.audience]}.`;
+ const cta = p.buttonText || {giveaway: "Enter this week's giveaway →", register: 'Continue with Google', signup: 'Sign me up', community: 'Join our community', announcement: 'Learn more'}[p.type];
+ const summary = `Shows ${({once: 'once per visitor', days: `at most every ${p.days} days`, session: 'once per visit', always: 'on every page view'})[p.frequency]}, ${p.trigger === 'exit' ? 'when the visitor is about to leave' : p.trigger === 'either' ? `after ${p.delay || 0}s or when the visitor is about to leave, whichever comes first` : `after ${p.delay || 0}s${Number(p.scroll) ? ` and ${p.scroll}% scroll` : ''}`}, on ${({all: 'all devices', desktop: 'desktop', mobile: 'mobile'})[p.devices]}, to ${({visitors: 'visitors who aren’t signed in', members: 'signed-in traders', all: 'everyone'})[p.audience]}.`;
  return (
   <Drawer open wide title={initial.id ? 'Edit pop-up' : 'New pop-up'} subtitle={summary} onClose={onClose}
    footer={<><label class="check-row" style={{marginRight: 'auto'}}><span class="switch"><input type="checkbox" checked={p.active} onChange={e => set('active', e.currentTarget.checked)} /><span /></span>{p.active ? 'Live after saving' : 'Saved as paused'}</label><button class="btn btn-ghost" onClick={onClose}>Cancel</button><button class="btn btn-primary" disabled={busy} onClick={save}><Icon name="check" />Save pop-up</button></>}>
    <div class="builder">
     <div class="form-grid">
      <div class="form-section span-2">CONTENT</div>
-     <Field label="Type" span><div class="pill-select">{['register', 'signup', 'community', 'announcement'].map(t => <label key={t}><input type="radio" checked={p.type === t} onChange={() => set('type', t)} />{label(t)}</label>)}</div></Field>
+     <Field label="Type" span><div class="pill-select">{['giveaway', 'register', 'signup', 'community', 'announcement'].map(t => <label key={t}><input type="radio" checked={p.type === t} onChange={() => set('type', t)} />{label(t)}</label>)}</div></Field>
      <Field label="Small heading" id="pb-e"><input class="input" id="pb-e" maxLength={40} value={p.eyebrow} onInput={e => set('eyebrow', e.currentTarget.value)} /></Field>
      <Field label="Button text" hint="Leave empty for the default" id="pb-b"><input class="input" id="pb-b" maxLength={40} value={p.buttonText} placeholder={cta} onInput={e => set('buttonText', e.currentTarget.value)} /></Field>
      <Field label="Title" span id="pb-t"><input class="input" id="pb-t" maxLength={120} value={p.title} onInput={e => set('title', e.currentTarget.value)} /></Field>
+     {p.type === 'giveaway' && <Field label="Trust line" hint="Small line under the button" span id="pb-tl"><input class="input" id="pb-tl" maxLength={160} value={p.trustLine || ''} onInput={e => set('trustLine', e.currentTarget.value)} /></Field>}
      <Field label="Message" span id="pb-m"><textarea class="input" id="pb-m" rows={3} maxLength={500} value={p.message} onInput={e => set('message', e.currentTarget.value)} /></Field>
      {(p.type === 'community' || p.type === 'announcement') && <Field label="Link (https)" span id="pb-u"><input class="input" id="pb-u" type="url" value={p.url} placeholder="https://t.me/…" onInput={e => set('url', e.currentTarget.value)} /></Field>}
      <Field label="Image URL" hint="Optional, https only" span id="pb-i"><input class="input" id="pb-i" type="url" value={p.imageUrl} onInput={e => set('imageUrl', e.currentTarget.value)} /></Field>
      <div class="form-section span-2">WHEN IT SHOWS</div>
-     <Field label="Trigger" span><div class="pill-select"><label><input type="radio" checked={p.trigger === 'time'} onChange={() => set('trigger', 'time')} />Time + scroll</label><label><input type="radio" checked={p.trigger === 'exit'} onChange={() => set('trigger', 'exit')} />Exit intent</label></div></Field>
+     <Field label="Trigger" span><div class="pill-select"><label><input type="radio" checked={p.trigger === 'time'} onChange={() => set('trigger', 'time')} />Time + scroll</label><label><input type="radio" checked={p.trigger === 'exit'} onChange={() => set('trigger', 'exit')} />Exit intent</label><label><input type="radio" checked={p.trigger === 'either'} onChange={() => set('trigger', 'either')} />Time or exit, whichever first</label></div></Field>
      <Field label="After seconds on page" id="pb-d"><input class="input" id="pb-d" type="number" min="0" max="120" value={p.delay} onInput={e => set('delay', e.currentTarget.value)} /></Field>
      <Field label="And after scrolling (%)" hint="0 = no scroll needed" id="pb-s"><input class="input" id="pb-s" type="number" min="0" max="100" value={p.scroll} onInput={e => set('scroll', e.currentTarget.value)} /></Field>
      <Field label="Pages" span><div class="pill-select">{[['home', 'Homepage'], ['signin', 'Sign-in page'], ['all', 'All pages']].map(([k, l]) => <label key={k}><input type="checkbox" checked={p.pages.includes(k)} onChange={() => (k === 'all' ? set('pages', ['all']) : togglePage(k))} />{l}</label>)}</div></Field>
@@ -105,7 +111,9 @@ function PopupBuilder({initial, onClose}) {
       {p.eyebrow && <div class="eyebrow">{p.eyebrow}</div>}
       <h3>{p.title || 'Your title'}</h3><p>{p.message || 'Your message'}</p>
       {p.type === 'signup' && <div class="pv-fields"><span>Name</span><span>Email</span></div>}
+      {p.type === 'giveaway' && <div class="pv-fields"><span>Full name</span><span>Email</span><span>🇮🇳 +91 WhatsApp number</span><span>☐ I agree to receive giveaway results…</span></div>}
       <span class="btn btn-primary btn-sm">{cta}</span>
+      {p.type === 'giveaway' && p.trustLine && <p class="fine" style={{marginTop: 8}}>{p.trustLine}</p>}
      </div></div>
      <p class="fine">Saving changes counts as a new version, so visitors who closed the old one can see it once more.</p>
     </div>
@@ -125,7 +133,7 @@ export function Promos() {
  const save = async () => {
   if (rows.some(f => f.offerUrl && !/^https:\/\//.test(f.offerUrl))) return toast('Auto-apply links must start with https://', 'error');
   setBusy(true);
-  try { await saveCatalog(rows.map(f => ({...f, code: (f.code || '').trim().toUpperCase(), offer: (f.offer || '').trim()}))); toast('Promo codes saved — live on the site now.'); } catch (e) { fail(e); }
+  try { await saveCatalog(rows.map(f => ({...f, code: (f.code || '').trim(), offer: (f.offer || '').trim(), discount: (f.discount || '').trim()}))); toast('Promo codes saved — live on the site now.'); } catch (e) { fail(e); }
   setBusy(false);
  };
  const order = rows.map((f, i) => ({f, i})).sort((a, b) => (a.f.order ?? 99) - (b.f.order ?? 99));
@@ -134,14 +142,15 @@ export function Promos() {
    <Topbar eyebrow="PROMO CODES" title="Which code for which platform" subtitle="Changes appear on the homepage, in trader dashboards and pre-fill the purchase form.">
     <button class="btn btn-primary" disabled={busy} onClick={save}><Icon name="check" />Save codes</button>
    </Topbar>
-   {rows.length ? <div class="table-wrap"><table class="data"><thead><tr><th>Platform</th><th>Promo code</th><th>Offer shown</th><th>Auto-apply link</th><th>Expires</th><th>Accounts</th></tr></thead><tbody>
+   {rows.length ? <div class="table-wrap"><table class="data"><thead><tr><th>Platform</th><th>Promo code</th><th>Discount</th><th>Offer shown</th><th>Auto-apply link</th><th>Expires</th><th>Accounts</th></tr></thead><tbody>
     {order.map(({f, i}) => <tr key={f.id}>
-     <td><div style={{display: 'flex', gap: 10, alignItems: 'center'}}><FirmLogo id={f.id} name={f.name} /><span class="cell-strong">{f.name}</span></div></td>
-     <td><input class="input" style={{minWidth: 120, textTransform: 'uppercase'}} maxLength={40} value={f.code || ''} placeholder="No code" onInput={e => set(i, 'code', e.currentTarget.value)} aria-label={f.name + ' code'} /></td>
+     <td><div style={{display: 'flex', gap: 10, alignItems: 'center'}}><FirmLogo id={f.id} name={f.name} /><span class="cell-strong">{f.name}</span>{f.hidden && <span class="chip plain" style={{height: 22}}>Hidden</span>}</div></td>
+     <td><input class="input" style={{minWidth: 120}} maxLength={40} value={f.code || ''} placeholder="No code" onInput={e => set(i, 'code', e.currentTarget.value)} aria-label={f.name + ' code'} /></td>
+     <td><input class="input" style={{minWidth: 120}} maxLength={40} value={f.discount || ''} placeholder="e.g. 20% off" onInput={e => set(i, 'discount', e.currentTarget.value)} aria-label={f.name + ' discount'} /></td>
      <td><input class="input" style={{minWidth: 200}} maxLength={300} value={f.offer || ''} placeholder="e.g. 20% off all challenges" onInput={e => set(i, 'offer', e.currentTarget.value)} aria-label={f.name + ' offer'} /></td>
      <td><input class="input" style={{minWidth: 200}} type="url" value={f.offerUrl || ''} placeholder="https://…" onInput={e => set(i, 'offerUrl', e.currentTarget.value)} aria-label={f.name + ' link'} /></td>
      <td><input class="input" type="date" value={f.expires || ''} onInput={e => set(i, 'expires', e.currentTarget.value)} aria-label={f.name + ' expiry'} /></td>
-     <td><span class="cell-strong">{usage(f.id)}</span><span class="cell-sub">{f.code ? `${usage(f.id, (f.code || '').toUpperCase())} with ${(f.code || '').toUpperCase()}` : 'no code set'}</span></td>
+     <td><span class="cell-strong">{usage(f.id)}</span><span class="cell-sub">{f.code ? `${usage(f.id, f.code.trim())} with ${f.code.trim()}` : 'no code set'}</span></td>
     </tr>)}
    </tbody></table></div> : <Empty icon="tag" title="No platforms yet" text="Add prop firms on the Catalog page first."><a class="btn btn-primary" href="#catalog">Open catalog</a></Empty>}
   </div>
@@ -149,7 +158,9 @@ export function Promos() {
 }
 
 // =============== CATALOG (best picks) ===============
-const blankFirm = order => ({id: '', name: '', mark: '', description: '', url: 'https://', order, featured: false, code: '', offer: '', offerUrl: '', expires: ''});
+const blankFirm = order => ({id: '', name: '', mark: '', description: '', url: 'https://', order, featured: false, hidden: false, rbiAlert: false, types: [], payments: [], code: '', discount: '', offer: '', offerUrl: '', expires: ''});
+const TYPE_OPTIONS = [['instant', 'Instant'], ['1-step', '1-step'], ['2-step', '2-step'], ['futures', 'Futures']];
+const PAY_OPTIONS = [['upi', 'UPI'], ['card', 'Card'], ['usdt', 'USDT'], ['crypto', 'Crypto']];
 export function Catalog() {
  const [editing, setEditing] = useState(null);
  const list = catalog.value;
@@ -171,7 +182,7 @@ export function Catalog() {
    {sorted.length ? <div class="list">{sorted.map((f, i) => (
     <div key={f.id} class="code-card" style={{padding: 16}}>
      <span class="cell-strong" style={{width: 24, textAlign: 'center'}}>{i + 1}</span><FirmLogo id={f.id} name={f.name} />
-     <div class="grow"><strong>{f.name}{f.featured && <span class="chip verified" style={{marginLeft: 8, height: 22}}>Featured</span>}</strong><small>{f.description?.slice(0, 90)}</small></div>
+     <div class="grow"><strong>{f.name}{f.featured && <span class="chip verified" style={{marginLeft: 8, height: 22}}>Top pick</span>}{f.hidden && <span class="chip plain" style={{marginLeft: 8, height: 22}}>Hidden</span>}{f.rbiAlert && <span class="chip rejected" style={{marginLeft: 8, height: 22}}>RBI alert</span>}</strong><small>{f.description?.slice(0, 90)}</small></div>
      <div style={{display: 'flex', gap: 6}}>
       <button class="icon-btn" disabled={i === 0} onClick={() => move(f, -1)} aria-label="Move up">↑</button>
       <button class="icon-btn" disabled={i === sorted.length - 1} onClick={() => move(f, 1)} aria-label="Move down">↓</button>
@@ -185,7 +196,8 @@ export function Catalog() {
  );
 }
 function FirmEditor({firm, list, onClose}) {
- const [f, setF] = useState(firm);
+ const [f, setF] = useState({...blankFirm(firm.order), ...firm});
+ const toggleIn = (k, v) => setF(x => ({...x, [k]: (x[k] || []).includes(v) ? x[k].filter(y => y !== v) : [...(x[k] || []), v]}));
  const isNew = !list.some(x => x.id === firm.id) || !firm.id;
  const set = (k, v) => setF(x => ({...x, [k]: v}));
  const save = async () => {
@@ -193,7 +205,7 @@ function FirmEditor({firm, list, onClose}) {
   if (!f.name.trim() || !id) return toast('Add a name.', 'error');
   if (!/^https:\/\//.test(f.url)) return toast('Website must start with https://', 'error');
   if (isNew && list.some(x => x.id === id)) return toast('A firm with this ID already exists.', 'error');
-  const clean = {...f, id, name: f.name.trim(), code: f.code.trim().toUpperCase(), order: Number(f.order) || list.length + 1};
+  const clean = {...f, id, name: f.name.trim(), code: (f.code || '').trim(), discount: (f.discount || '').trim(), order: Number(f.order) || list.length + 1};
   try { await saveCatalog(isNew ? [...list, clean] : list.map(x => (x.id === firm.id ? clean : x))); toast('Saved.'); onClose(); } catch (e) { fail(e); }
  };
  return (
@@ -203,37 +215,20 @@ function FirmEditor({firm, list, onClose}) {
     <Field label="ID" hint={isNew ? 'Auto from name' : 'Can’t be changed'} id="fe-id"><input class="input" id="fe-id" maxLength={40} value={f.id} disabled={!isNew} onInput={e => set('id', e.currentTarget.value)} /></Field>
     <Field label="Description" span id="fe-d"><textarea class="input" id="fe-d" rows={3} maxLength={400} value={f.description} onInput={e => set('description', e.currentTarget.value)} /></Field>
     <Field label="Official website" span id="fe-u"><input class="input" id="fe-u" type="url" value={f.url} onInput={e => set('url', e.currentTarget.value)} /></Field>
-    <Field label="Promo code" id="fe-c"><input class="input" id="fe-c" maxLength={40} style={{textTransform: 'uppercase'}} value={f.code} onInput={e => set('code', e.currentTarget.value)} /></Field>
+    <Field label="Promo code" id="fe-c"><input class="input" id="fe-c" maxLength={40} value={f.code} onInput={e => set('code', e.currentTarget.value)} /></Field>
+    <Field label="Discount" hint="Short, e.g. “Up to 57% off”" id="fe-dc"><input class="input" id="fe-dc" maxLength={40} value={f.discount} onInput={e => set('discount', e.currentTarget.value)} /></Field>
     <Field label="Offer" id="fe-o"><input class="input" id="fe-o" maxLength={300} value={f.offer} onInput={e => set('offer', e.currentTarget.value)} /></Field>
     <Field label="Auto-apply link" id="fe-ou"><input class="input" id="fe-ou" type="url" value={f.offerUrl} onInput={e => set('offerUrl', e.currentTarget.value)} /></Field>
     <Field label="Offer expires" id="fe-x"><input class="input" id="fe-x" type="date" value={f.expires} onInput={e => set('expires', e.currentTarget.value)} /></Field>
     <Field label="Rank" id="fe-r"><input class="input" id="fe-r" type="number" min="1" value={f.order} onInput={e => set('order', e.currentTarget.value)} /></Field>
     <Field label="Short mark" hint="2–4 letters if there’s no logo" id="fe-m"><input class="input" id="fe-m" maxLength={4} value={f.mark} onInput={e => set('mark', e.currentTarget.value)} /></Field>
-    <label class="check-row span-2"><input type="checkbox" checked={f.featured} onChange={e => set('featured', e.currentTarget.checked)} />Featured partner (labelled on the site)</label>
+    <Field label="Account types" hint="Used by the homepage filters and quiz" span><div class="pill-select">{TYPE_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={(f.types || []).includes(k)} onChange={() => toggleIn('types', k)} />{l}</label>)}</div></Field>
+    <Field label="Payment methods" hint="Only tick what the firm really accepts from India" span><div class="pill-select">{PAY_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={(f.payments || []).includes(k)} onChange={() => toggleIn('payments', k)} />{l}</label>)}</div></Field>
+    <label class="check-row span-2"><input type="checkbox" checked={f.featured} onChange={e => set('featured', e.currentTarget.checked)} />Top pick (labelled “★ Top pick” on the site)</label>
+    <label class="check-row span-2"><input type="checkbox" checked={f.rbiAlert} onChange={e => set('rbiAlert', e.currentTarget.checked)} />On the RBI Alert List (shows a warning note)</label>
+    <label class="check-row span-2"><input type="checkbox" checked={f.hidden} onChange={e => set('hidden', e.currentTarget.checked)} />Hidden from the website (e.g. link not ready)</label>
    </div>
   </Drawer>
- );
-}
-
-// =============== LEADS ===============
-export function Leads() {
- const [q, setQ] = useState('');
- const query = useDebounced(q).toLowerCase();
- const list = leads.value;
- if (!list) return loading();
- const rows = list.filter(l => !query || [l.name, l.email].some(v => (v || '').toLowerCase().includes(query)));
- const titles = Object.fromEntries((popups.value || []).map(p => [p.id, p.title]));
- return (
-  <div class="view">
-   <Topbar eyebrow="LEADS" title="Email signups" subtitle="Collected by “Email signup form” pop-ups, with consent.">
-    <button class="btn btn-ghost" onClick={() => download(`fundedfauj-leads-${isoDay(new Date())}.csv`, toCsv(rows, [{label: 'Date', value: r => dateTime(r.createdAt)}, {label: 'Name', value: r => r.name}, {label: 'Email', value: r => r.email}, {label: 'Pop-up', value: r => titles[r.popupId] || r.popupId}]))}><Icon name="download" />Export CSV</button>
-   </Topbar>
-   <div class="toolbar"><SearchField value={q} onInput={setQ} placeholder="Search name or email" /></div>
-   <DataTable rows={rows} initialSort={{key: 'date', dir: 'desc'}} empty={<Empty icon="mail" title="No leads yet" text="Create a pop-up of type “Email signup form” to start collecting." />}
-    columns={[{key: 'name', label: 'Name', sort: r => r.name.toLowerCase(), render: r => <span class="cell-strong">{r.name}</span>}, {key: 'email', label: 'Email', render: r => <a href={'mailto:' + r.email}>{r.email}</a>},
-     {key: 'popup', label: 'Source', render: r => titles[r.popupId] || '—'}, {key: 'date', label: 'Date', sort: r => r.createdAt?.toMillis?.() || 0, render: r => <><span class="cell-strong">{date(r.createdAt)}</span><span class="cell-sub">{ago(r.createdAt)}</span></>},
-     {key: 'x', label: '', align: 'right', render: r => <button class="icon-btn" aria-label="Delete lead" onClick={async e => { e.stopPropagation(); if (await confirm(`Delete ${r.email}?`, {danger: true, confirmText: 'Delete'})) deleteDoc(doc(db, 'leads', r.id)).catch(fail); }}><Icon name="trash" /></button>}]} />
-  </div>
  );
 }
 
@@ -330,5 +325,113 @@ function ChangePassword() {
    <Field label="Repeat new password" id="cp-r"><input class="input" id="cp-r" type="password" autoComplete="new-password" maxLength={128} value={f.confirm} onInput={e => set('confirm', e.currentTarget.value)} /></Field>
    <div class="span-2"><button class="btn btn-ghost" disabled={busy || !f.current || !f.next}>Change password</button></div>
   </form>
+ );
+}
+
+// =============== MEMBERS (one list: Google sign-ins + giveaway entrants + old email leads) ===============
+const SOURCE_LABEL = {google: 'Google account', giveaway: 'Giveaway', 'email lead': 'Email lead'};
+const COUNTRY = new Intl.DisplayNames(['en'], {type: 'region'});
+export function Members() {
+ const [q, setQ] = useState('');
+ const [filter, setFilter] = useState('all');
+ const query = useDebounced(q).toLowerCase();
+ const list = people.value;
+ if (!list) return loading();
+ const week = weekStartMs();
+ const inWeek = new Set((entries.value || []).filter(e => e.weekStart?.toMillis?.() === week).map(e => e.email));
+ const rows = list.filter(p => (filter === 'all' || (filter === 'google' ? p.uid : filter === 'whatsapp' ? p.whatsapp : filter === 'bought' ? p.accounts > 0 : filter === 'week' ? inWeek.has(p.email) : true))
+  && (!query || [p.name, p.email, p.whatsapp].some(v => (v || '').toLowerCase().includes(query))));
+ const csv = () => download(`fundedfauj-members-${isoDay(new Date())}.csv`, toCsv(rows, [
+  {label: 'Name', value: r => r.name}, {label: 'Email', value: r => r.email}, {label: 'WhatsApp', value: r => r.whatsapp},
+  {label: 'Country', value: r => (r.country ? COUNTRY.of(r.country) : r.countryName) || ''}, {label: 'Source', value: r => r.sources.map(x => SOURCE_LABEL[x] || x).join(' + ')},
+  {label: 'Google account', value: r => (r.uid ? 'yes' : 'no')}, {label: 'Consent', value: r => (r.consent ? 'yes' : 'no')}, {label: 'Giveaway entries', value: r => r.entries},
+  {label: 'Accounts bought', value: r => r.accounts}, {label: 'Joined', value: r => (r.joinedAt ? new Date(r.joinedAt) : '')}]));
+ return (
+  <div class="view">
+   <Topbar eyebrow="MEMBERS" title="Everyone in the Fauj" subtitle="Google sign-ins, giveaway entrants and earlier email sign-ups, merged by email address.">
+    <button class="btn btn-ghost" onClick={csv}><Icon name="download" />Export CSV</button>
+   </Topbar>
+   <div class="stats">
+    <Stat icon="users" label="Members" value={list.length} hint={`${list.filter(p => p.joinedAt > Date.now() - 7 * 86400000).length} joined in the last 7 days`} />
+    <Stat icon="phone" tone="green" label="With WhatsApp" value={list.filter(p => p.whatsapp).length} hint={`${pct(list.filter(p => p.whatsapp).length, list.length)}% of members`} />
+    <Stat icon="user" tone="blue" label="Google accounts" value={list.filter(p => p.uid).length} hint="Can use the members area" />
+    <Stat icon="spark" tone="amber" label="In this week's giveaway" value={inWeek.size} hint="Entries since Monday 00:00 IST" onClick={() => setFilter('week')} />
+   </div>
+   <div class="toolbar">
+    <SearchField value={q} onInput={setQ} placeholder="Search name, email or WhatsApp" />
+    <Segmented label="Filter members" value={filter} onChange={setFilter} options={[['all', 'All'], ['week', "This week's giveaway"], ['whatsapp', 'Has WhatsApp'], ['google', 'Google account'], ['bought', 'Bought an account']]} />
+   </div>
+   <DataTable rows={rows} rowKey={r => r.email} onRow={r => r.uid && (location.hash = '#users/' + r.uid)} initialSort={{key: 'joined', dir: 'desc'}}
+    empty={<Empty icon="users" title="No members yet" text="People appear here when they enter the giveaway or sign in with Google." />}
+    columns={[
+     {key: 'name', label: 'Member', sort: r => (r.name || r.email).toLowerCase(), render: r => <><span class="cell-strong">{r.name || '—'}</span><span class="cell-sub">{r.email}</span></>},
+     {key: 'wa', label: 'WhatsApp', render: r => r.whatsapp ? <><a class="cell-strong" href={'https://wa.me/' + r.whatsapp.replace(/\D/g, '')} target="_blank" rel="noopener" onClick={e => e.stopPropagation()}>{r.whatsapp}</a><span class="cell-sub">{(r.country ? COUNTRY.of(r.country) : r.countryName) || ''}</span></> : '—'},
+     {key: 'source', label: 'Source', render: r => <div style={{display: 'flex', gap: 4, flexWrap: 'wrap'}}>{r.sources.map(x => <span key={x} class={'chip ' + (x === 'google' ? 'verified' : 'plain')} style={{height: 22}}>{SOURCE_LABEL[x] || x}</span>)}</div>},
+     {key: 'entries', label: 'Giveaways', sort: r => r.entries, render: r => <><span class="cell-strong">{r.entries}</span>{inWeek.has(r.email) && <span class="cell-sub">in this week</span>}</>},
+     {key: 'accounts', label: 'Accounts', sort: r => r.accounts, render: r => r.uid ? r.accounts : '—'},
+     {key: 'consent', label: 'Messages', render: r => r.consent ? <span class="chip verified" style={{height: 22}}>Opted in</span> : <span class="chip plain" style={{height: 22}}>No consent</span>},
+     {key: 'joined', label: 'Joined', sort: r => r.joinedAt, render: r => <><span class="cell-strong">{date(r.joinedAt)}</span><span class="cell-sub">{ago(r.joinedAt)}</span></>}
+    ]} />
+  </div>
+ );
+}
+// Monday 00:00 IST of the current giveaway week, in ms (matches the site and the security rules).
+export const weekStartMs = (now = Date.now()) => Math.floor((now - 325800000) / 604800000) * 604800000 + 325800000;
+
+// =============== SITE SETTINGS (community links, contact, about, giveaway winners) ===============
+const SITE_FIELDS = [
+ ['whatsapp', 'WhatsApp channel link', 'https://whatsapp.com/channel/…'], ['discord', 'Discord invite link', 'https://discord.gg/…'],
+ ['instagram', 'Instagram link', 'https://instagram.com/…'], ['youtube', 'YouTube link', 'https://youtube.com/@…']
+];
+export function Settings() {
+ const [site, setSite] = useState(null);
+ const [gw, setGw] = useState(null);
+ const [busy, setBusy] = useState(false);
+ useEffect(() => { if (siteConfig.value && !site) setSite({whatsapp: '', discord: '', instagram: '', youtube: '', instagramFollowers: '', email: '', aboutStory: '', aboutPhoto: '', ...siteConfig.value}); }, [siteConfig.value]);
+ useEffect(() => { if (giveawayConfig.value && !gw) setGw({firstDrawAt: '', winners: [], ...giveawayConfig.value}); }, [giveawayConfig.value]);
+ if (!site || !gw) return loading();
+ const owner = me.value?.role === 'owner' || me.value?.role === 'editor';
+ const https = v => !v || /^https:\/\/[^\s]+$/.test(v);
+ const save = async () => {
+  for (const [k, l] of [...SITE_FIELDS, ['aboutPhoto', 'Founder photo link']]) if (!https(site[k])) return toast(`${l} must start with https://`, 'error');
+  if (site.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(site.email)) return toast('Contact email looks wrong.', 'error');
+  const winners = gw.winners.filter(w => w.name.trim()).map(w => ({name: w.name.trim().slice(0, 60), city: (w.city || '').trim().slice(0, 60), firm: (w.firm || '').trim().slice(0, 60), date: w.date || ''}));
+  setBusy(true);
+  try {
+   await setDoc(doc(db, 'config', 'site'), {...Object.fromEntries(Object.entries(site).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''});
+   await setDoc(doc(db, 'config', 'giveaway'), {firstDrawAt: gw.firstDrawAt || '', winners, updatedAt: serverTimestamp(), updatedBy: me.value?.id || ''});
+   toast('Settings saved. Live on the site now.');
+  } catch (e) { fail(e); }
+  setBusy(false);
+ };
+ const setW = (i, k, v) => setGw(g => ({...g, winners: g.winners.map((w, j) => (j === i ? {...w, [k]: v} : w))}));
+ return (
+  <div class="view">
+   <Topbar eyebrow="SETTINGS" title="Site settings" subtitle="Community links, contact details, the About story and giveaway winners shown on the website.">
+    <button class="btn btn-primary" disabled={busy || !owner} onClick={save}><Icon name="check" />Save settings</button>
+   </Topbar>
+   <div class="card" style={{padding: 20, marginBottom: 16}}><div class="form-grid">
+    <div class="form-section span-2">COMMUNITY</div>
+    {SITE_FIELDS.map(([k, l, ph]) => <Field key={k} label={l} id={'st-' + k}><input class="input" id={'st-' + k} type="url" value={site[k]} placeholder={ph} onInput={e => setSite(x => ({...x, [k]: e.currentTarget.value}))} /></Field>)}
+    <Field label="Instagram followers" hint="Shown as social proof, e.g. 70,000+" id="st-f"><input class="input" id="st-f" maxLength={20} value={site.instagramFollowers} onInput={e => setSite(x => ({...x, instagramFollowers: e.currentTarget.value}))} /></Field>
+    <Field label="Contact email" hint="Shown on legal pages" id="st-e"><input class="input" id="st-e" type="email" value={site.email} onInput={e => setSite(x => ({...x, email: e.currentTarget.value}))} /></Field>
+    <div class="form-section span-2">ABOUT PAGE</div>
+    <Field label="Founder photo link" hint="https link to a square photo" span id="st-p"><input class="input" id="st-p" type="url" value={site.aboutPhoto} onInput={e => setSite(x => ({...x, aboutPhoto: e.currentTarget.value}))} /></Field>
+    <Field label="Founder story" hint="Blank line between paragraphs. Leave empty to hide." span id="st-s"><textarea class="input" id="st-s" rows={6} maxLength={3000} value={site.aboutStory} onInput={e => setSite(x => ({...x, aboutStory: e.currentTarget.value}))} /></Field>
+   </div></div>
+   <div class="card" style={{padding: 20}}><div class="form-grid">
+    <div class="form-section span-2">WEEKLY GIVEAWAY</div>
+    <Field label="First draw" hint="Until a winner is added, the homepage counts down to this time" id="st-d"><input class="input" id="st-d" type="datetime-local" value={gw.firstDrawAt} onInput={e => setGw(g => ({...g, firstDrawAt: e.currentTarget.value}))} /></Field>
+    <div class="span-2"><strong>Recent winners</strong><p class="fine">Newest first. Only the first name and city are shown publicly, as the giveaway terms say.</p></div>
+    {gw.winners.map((w, i) => <div key={i} class="span-2" style={{display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 160px 40px', gap: 8}}>
+     <input class="input" placeholder="First name" aria-label="Winner first name" value={w.name} onInput={e => setW(i, 'name', e.currentTarget.value)} />
+     <input class="input" placeholder="City" aria-label="Winner city" value={w.city} onInput={e => setW(i, 'city', e.currentTarget.value)} />
+     <input class="input" placeholder="Firm, e.g. FundedSquad $50K" aria-label="Prize firm" value={w.firm} onInput={e => setW(i, 'firm', e.currentTarget.value)} />
+     <input class="input" type="date" aria-label="Draw date" value={w.date} onInput={e => setW(i, 'date', e.currentTarget.value)} />
+     <button class="icon-btn" aria-label="Remove winner" onClick={() => setGw(g => ({...g, winners: g.winners.filter((_, j) => j !== i)}))}><Icon name="trash" /></button>
+    </div>)}
+    <div class="span-2"><button class="btn btn-ghost btn-sm" onClick={() => setGw(g => ({...g, winners: [{name: '', city: '', firm: '', date: isoDay(new Date())}, ...g.winners]}))}><Icon name="plus" />Add winner</button></div>
+   </div></div>
+  </div>
  );
 }

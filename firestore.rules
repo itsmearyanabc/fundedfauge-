@@ -46,7 +46,7 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if verified() && request.auth.uid == uid
-        && data().keys().hasOnly(['name', 'email', 'photo', 'phone', 'country', 'status', 'onboarded', 'createdAt', 'lastSeenAt'])
+        && data().keys().hasOnly(['name', 'email', 'photo', 'phone', 'country', 'status', 'onboarded', 'createdAt', 'lastSeenAt', 'consent'])
         && str(data().name, 0, 100) && data().email == email()
         && optStr(data().photo, 500) && phoneLike(data().phone) && str(data().country, 0, 60)
         && data().status == 'active' && data().onboarded == false
@@ -54,9 +54,9 @@ service cloud.firestore {
 
       // Traders edit their own profile fields; they can never change status, email or join date.
       allow update: if signedIn() && request.auth.uid == uid && resource.data.status == 'active'
-        && changed().hasOnly(['name', 'photo', 'phone', 'country', 'onboarded', 'lastSeenAt'])
+        && changed().hasOnly(['name', 'photo', 'phone', 'country', 'onboarded', 'lastSeenAt', 'consent'])
         && str(data().name, 0, 100) && optStr(data().photo, 500) && phoneLike(data().phone)
-        && str(data().country, 0, 60) && data().onboarded is bool
+        && str(data().country, 0, 60) && data().onboarded is bool && data().get('consent', false) is bool
         && (!('lastSeenAt' in changed()) || data().lastSeenAt == request.time);
 
       // Admins can suspend/restore and keep private notes and tags.
@@ -179,6 +179,42 @@ service cloud.firestore {
       allow create: if data().keys().hasOnly(['name', 'email', 'consent', 'popupId', 'createdAt'])
         && str(data().name, 1, 100) && emailLike(data().email) && data().consent == true
         && str(data().popupId, 0, 60) && data().createdAt == request.time;
+    }
+    // ---------- weekly giveaway + members (anonymous visitors, no server) ----------
+    // Week = Monday 00:00 to Sunday 23:59 IST. 325800000 ms after the epoch is Monday 5 Jan 1970 00:00 IST.
+    function currentWeek(start) {
+      return start is timestamp && start.toMillis() % 604800000 == 325800000
+        && request.time >= start && request.time < start + duration.value(7, 'd');
+    }
+    function sha(v) { return hashing.sha256(v).toHexString().lower(); }
+    function whatsapp(v) { return v is string && v.matches('^[+][1-9][0-9]{6,17}$'); }
+    function lowerEmail(v) { return emailLike(v) && v == v.lower(); }
+    // One entry per email per week: the doc ID is <weekStartMillis>_<sha256(email)>, so a second entry collides.
+    match /giveawayEntries/{id} {
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && changed().hasOnly(['status', 'note', 'updatedAt']);
+      allow create: if data().keys().hasOnly(['name', 'email', 'whatsapp', 'country', 'consent', 'weekStart', 'source', 'popupId', 'createdAt'])
+        && str(data().name, 2, 100) && lowerEmail(data().email) && whatsapp(data().whatsapp)
+        && data().country is string && data().country.matches('^[A-Z]{2}$') && data().consent == true
+        && data().source in ['popup', 'google'] && str(data().popupId, 0, 60)
+        && currentWeek(data().weekStart) && data().createdAt == request.time
+        && id == string(data().weekStart.toMillis()) + '_' + sha(data().email)
+        // The same WhatsApp number is claimed in the same write, so one number can't enter twice a week.
+        && getAfter(/databases/$(database)/documents/giveawayPhones/$(string(data().weekStart.toMillis()) + '_' + sha(data().whatsapp))).data.weekStart == data().weekStart;
+    }
+    // One entry per WhatsApp number per week (holds no personal data: only the hash in its ID).
+    match /giveawayPhones/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if data().keys().hasOnly(['weekStart', 'createdAt']) && currentWeek(data().weekStart)
+        && data().createdAt == request.time && id.matches('^' + string(data().weekStart.toMillis()) + '_[a-f0-9]{64}$');
+    }
+    // Everyone who gave us their details through the giveaway. Created once; only admins can read or change it.
+    match /members/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if data().keys().hasOnly(['name', 'email', 'whatsapp', 'country', 'consent', 'source', 'createdAt'])
+        && str(data().name, 2, 100) && lowerEmail(data().email) && whatsapp(data().whatsapp)
+        && data().country is string && data().country.matches('^[A-Z]{2}$') && data().consent == true
+        && data().source in ['popup', 'google'] && data().createdAt == request.time && id == sha(data().email);
     }
     // Written by the GitHub Actions payout indexer (service account, bypasses rules).
     match /publicPayouts/{doc} {
